@@ -5,13 +5,13 @@ using DistributedCarAuction.Application.Interfaces;
 using DistributedCarAuction.Domain.Entities;
 using DistributedCarAuction.Domain.Enums;
 using DistributedCarAuction.Domain.Exceptions;
-using System.Collections.Concurrent;
 
 public class AuctionService : IAuctionService
 {
     private readonly IUnitOfWorkFactory _unitOfWorkFactory;
     private readonly INotificationService _notificationService;
     private readonly IBroadcastService _broadcastService;
+    private readonly IAuctionLockManager _lockManager;
 
     /// <summary>
     /// Maximum number of retry attempts for concurrency conflicts.
@@ -23,23 +23,16 @@ public class AuctionService : IAuctionService
     /// </summary>
     private static readonly TimeSpan RetryBaseDelay = TimeSpan.FromMilliseconds(50);
 
-    /// <summary>
-    /// Per-auction locks to serialize state transitions.
-    /// Prevents race conditions when multiple requests try to start/end the same auction.
-    /// </summary>
-    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> _auctionLocks = new();
-
-    private static SemaphoreSlim GetAuctionLock(Guid auctionId) => 
-        _auctionLocks.GetOrAdd(auctionId, _ => new SemaphoreSlim(1, 1));
-
     public AuctionService(
         IUnitOfWorkFactory unitOfWorkFactory,
         INotificationService notificationService,
-        IBroadcastService broadcastService)
+        IBroadcastService broadcastService,
+        IAuctionLockManager lockManager)
     {
         _unitOfWorkFactory = unitOfWorkFactory ?? throw new ArgumentNullException(nameof(unitOfWorkFactory));
         _notificationService = notificationService ?? throw new ArgumentNullException(nameof(notificationService));
         _broadcastService = broadcastService ?? throw new ArgumentNullException(nameof(broadcastService));
+        _lockManager = lockManager ?? throw new ArgumentNullException(nameof(lockManager));
     }
 
     public async Task<Auction> CreateAuctionAsync(CreateAuctionRequest request)
@@ -66,7 +59,7 @@ public class AuctionService : IAuctionService
         Auction? auction = null;
         AuctionState newState = AuctionState.Created;
 
-        SemaphoreSlim auctionLock = GetAuctionLock(auctionId);
+        SemaphoreSlim auctionLock = _lockManager.GetLock(auctionId);
         await auctionLock.WaitAsync();
         try
         {
@@ -111,13 +104,14 @@ public class AuctionService : IAuctionService
     /// Uses Unit of Work for transactional consistency.
     /// Thread-safe: Uses per-auction locking to prevent concurrent state transitions.
     /// Handles concurrency conflicts with automatic retry.
+    /// Releases the auction lock after closing (cleanup).
     /// </summary>
     public async Task CloseAuctionAsync(Guid auctionId)
     {
         Auction? auction = null;
         AuctionState newState = AuctionState.Active;
 
-        SemaphoreSlim auctionLock = GetAuctionLock(auctionId);
+        SemaphoreSlim auctionLock = _lockManager.GetLock(auctionId);
         await auctionLock.WaitAsync();
         try
         {
@@ -154,6 +148,10 @@ public class AuctionService : IAuctionService
         {
             await _notificationService.NotifyAuctionStateChanged(auctionId, newState);
             await _broadcastService.BroadcastAuctionAsync(auction);
+            
+            // Clean up the lock for this ended auction
+            // The lock manager will handle this gracefully even if called multiple times
+            _lockManager.ReleaseLock(auctionId);
         }
     }
 

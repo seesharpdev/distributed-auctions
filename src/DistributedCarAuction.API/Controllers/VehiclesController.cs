@@ -14,29 +14,17 @@ using Microsoft.AspNetCore.RateLimiting;
 public class VehiclesController : ControllerBase
 {
     private readonly IVehicleService _vehicleService;
-    private readonly ILogger<VehiclesController> _logger;
 
-    public VehiclesController(IVehicleService vehicleService, ILogger<VehiclesController> logger)
+    public VehiclesController(IVehicleService vehicleService)
     {
         _vehicleService = vehicleService ?? throw new ArgumentNullException(nameof(vehicleService));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     [HttpPost]
     public async Task<IActionResult> CreateVehicle([FromBody] CreateVehicleRequest request)
     {
-        try
-        {
-            Vehicle vehicle = await _vehicleService.CreateVehicleAsync(request);
-
-            return CreatedAtAction(nameof(GetVehicle), new { id = vehicle.Id }, vehicle);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error creating vehicle");
-
-            return StatusCode(500, new { error = "An unexpected error occurred while creating the vehicle" });
-        }
+        Vehicle vehicle = await _vehicleService.CreateVehicleAsync(request);
+        return CreatedAtAction(nameof(GetVehicle), new { id = vehicle.Id }, vehicle);
     }
 
     [HttpGet("{id}")]
@@ -53,7 +41,6 @@ public class VehiclesController : ControllerBase
     public async Task<IActionResult> SearchVehicles([FromBody] SearchFilter filter)
     {
         List<Vehicle> vehicles = await _vehicleService.SearchAsync(filter);
-
         return Ok(vehicles);
     }
 }

@@ -4,7 +4,6 @@ using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Application.Interfaces;
 using DistributedCarAuction.Domain.Entities;
 using DistributedCarAuction.Domain.Exceptions;
-using System.Collections.Concurrent;
 
 public class LotService : ILotService
 {
@@ -12,6 +11,8 @@ public class LotService : ILotService
     private readonly INotificationService _notificationService;
     private readonly IBroadcastService _broadcastService;
     private readonly ISequenceGenerator _sequenceGenerator;
+    private readonly IAuctionLockManager _auctionLockManager;
+    private readonly ILotLockManager _lotLockManager;
 
     /// <summary>
     /// Maximum number of retry attempts for concurrency conflicts.
@@ -23,34 +24,20 @@ public class LotService : ILotService
     /// </summary>
     private static readonly TimeSpan RetryBaseDelay = TimeSpan.FromMilliseconds(50);
 
-    /// <summary>
-    /// Per-lot locks to serialize bid operations on the same lot.
-    /// Allows concurrent bids on different lots while preventing race conditions on the same lot.
-    /// </summary>
-    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> _lotLocks = new();
-
-    /// <summary>
-    /// Per-auction locks to serialize operations that modify auction state.
-    /// Used by CreateLotAsync to prevent concurrent lot additions from conflicting.
-    /// </summary>
-    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> _auctionLocks = new();
-
-    private static SemaphoreSlim GetLotLock(Guid lotId) => 
-        _lotLocks.GetOrAdd(lotId, _ => new SemaphoreSlim(1, 1));
-
-    private static SemaphoreSlim GetAuctionLock(Guid auctionId) => 
-        _auctionLocks.GetOrAdd(auctionId, _ => new SemaphoreSlim(1, 1));
-
     public LotService(
         IUnitOfWorkFactory unitOfWorkFactory,
         INotificationService notificationService,
         IBroadcastService broadcastService,
-        ISequenceGenerator sequenceGenerator)
+        ISequenceGenerator sequenceGenerator,
+        IAuctionLockManager auctionLockManager,
+        ILotLockManager lotLockManager)
     {
         _unitOfWorkFactory = unitOfWorkFactory ?? throw new ArgumentNullException(nameof(unitOfWorkFactory));
         _notificationService = notificationService ?? throw new ArgumentNullException(nameof(notificationService));
         _broadcastService = broadcastService ?? throw new ArgumentNullException(nameof(broadcastService));
         _sequenceGenerator = sequenceGenerator ?? throw new ArgumentNullException(nameof(sequenceGenerator));
+        _auctionLockManager = auctionLockManager ?? throw new ArgumentNullException(nameof(auctionLockManager));
+        _lotLockManager = lotLockManager ?? throw new ArgumentNullException(nameof(lotLockManager));
     }
 
     /// <summary>
@@ -62,7 +49,7 @@ public class LotService : ILotService
     /// </summary>
     public async Task<Lot> CreateLotAsync(CreateLotRequest request)
     {
-        SemaphoreSlim auctionLock = GetAuctionLock(request.AuctionId);
+        SemaphoreSlim auctionLock = _auctionLockManager.GetLock(request.AuctionId);
         await auctionLock.WaitAsync();
         try
         {
@@ -144,7 +131,7 @@ public class LotService : ILotService
             Guid auctionId = default;
 
             // Acquire per-lot lock for bid placement
-            SemaphoreSlim lotLock = GetLotLock(request.LotId);
+            SemaphoreSlim lotLock = _lotLockManager.GetLock(request.LotId);
             await lotLock.WaitAsync();
             try
             {

@@ -24,6 +24,7 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
 
     // Test constants
     private const string TestPartnerId = "ExternalAuctionPartner1";
+    private const string TestPartnerKey = "partner1-api-key-secret-12345";
     private const string TestApiKey = "dev-test-key-12345";
 
     public AuctionIntegrationTests(WebApplicationFactory<Program> factory)
@@ -113,6 +114,23 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         JsonElement json = await response.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions);
         
         return json.GetProperty("State").GetInt32();
+    }
+
+    private async Task<BidResult> PlacePartnerBidAsync(string partnerId, Guid lotId, Guid bidderId, decimal amount)
+    {
+        object partnerBid = new { PartnerId = partnerId, LotId = lotId, BidderId = bidderId, Amount = amount };
+        
+        using HttpRequestMessage request = new(HttpMethod.Post, ApiEndpoints.Partners.Bids);
+        request.Headers.Add("X-Partner-Id", partnerId);
+        request.Headers.Add("X-Partner-Key", TestPartnerKey);
+        request.Content = JsonContent.Create(partnerBid);
+        
+        HttpResponseMessage response = await _client.SendAsync(request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        BidResult? result = await response.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
+        result.Should().NotBeNull();
+        
+        return result!;
     }
 
     #endregion
@@ -236,11 +254,10 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         // Lot 3 - MINI Countryman JCW (bid above starting, no reserve)
         await PlaceBidAsync(lot3Id, bidder2, 27000m);
 
-        // Partner Bids
+        // Partner Bids (with proper authentication)
         Guid partnerBidderId = Guid.NewGuid();
-        object partnerBid = new { PartnerId = TestPartnerId, LotId = lot2Id, BidderId = partnerBidderId, Amount = 26000m };
-        HttpResponseMessage partnerBidResponse = await _client.PostAsJsonAsync(ApiEndpoints.Partners.Bids, partnerBid);
-        partnerBidResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        BidResult partnerBidResult = await PlacePartnerBidAsync(TestPartnerId, lot2Id, partnerBidderId, 26000m);
+        partnerBidResult.Success.Should().BeTrue();
 
         // Verify Highest Bids
         (await GetHighestBidAsync(lot1Id)).Should().Be(19000m);

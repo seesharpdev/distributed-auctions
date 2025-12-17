@@ -4,8 +4,9 @@ namespace DistributedCarAuction.Domain.Exceptions;
 /// Exception thrown when a concurrent modification conflict is detected.
 /// This occurs when an entity has been modified by another operation
 /// between the time it was read and when the update was attempted.
+/// Maps to HTTP 409 Conflict.
 /// </summary>
-public class ConcurrencyException : Exception
+public class ConcurrencyException : DomainException
 {
     /// <summary>
     /// The type of entity that had the conflict.
@@ -28,7 +29,8 @@ public class ConcurrencyException : Exception
     public int ActualVersion { get; }
 
     public ConcurrencyException(string entityType, Guid entityId, int expectedVersion, int actualVersion)
-        : base($"Concurrency conflict on {entityType} with ID {entityId}. Expected version {expectedVersion}, but found version {actualVersion}.")
+        : base("CONCURRENCY_CONFLICT", 
+            $"Concurrency conflict on {entityType} with ID {entityId}. Expected version {expectedVersion}, but found version {actualVersion}.")
     {
         EntityType = entityType;
         EntityId = entityId;
@@ -37,7 +39,8 @@ public class ConcurrencyException : Exception
     }
 
     public ConcurrencyException(string entityType, Guid entityId, int expectedVersion, int actualVersion, Exception innerException)
-        : base($"Concurrency conflict on {entityType} with ID {entityId}. Expected version {expectedVersion}, but found version {actualVersion}.", innerException)
+        : base("CONCURRENCY_CONFLICT", 
+            $"Concurrency conflict on {entityType} with ID {entityId}. Expected version {expectedVersion}, but found version {actualVersion}.")
     {
         EntityType = entityType;
         EntityId = entityId;
@@ -45,4 +48,3 @@ public class ConcurrencyException : Exception
         ActualVersion = actualVersion;
     }
 }
-

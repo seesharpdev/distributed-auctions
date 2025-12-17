@@ -13,7 +13,7 @@ public class ApiKeyRequiredAttribute : Attribute, IFilterFactory
     public IFilterMetadata CreateInstance(IServiceProvider serviceProvider)
     {
         IConfiguration configuration = serviceProvider.GetRequiredService<IConfiguration>();
-        return new ApiKeyAuthorizationFilter(configuration);
+        IWebHostEnvironment environment = serviceProvider.GetRequiredService<IWebHostEnvironment>();
+        return new ApiKeyAuthorizationFilter(configuration, environment);
     }
 }
-

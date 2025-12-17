@@ -1,3 +1,4 @@
+using DistributedCarAuction.API.Middleware;
 using DistributedCarAuction.Application;
 using DistributedCarAuction.Infrastructure;
 using System.Threading.RateLimiting;
@@ -69,6 +70,10 @@ builder.Services.AddInfrastructure();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline
+
+// Global exception handler - MUST be first to catch all exceptions
+app.UseGlobalExceptionHandler();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

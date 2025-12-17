@@ -8,6 +8,10 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        // Register lock managers as singletons (shared across all service instances)
+        services.AddSingleton<IAuctionLockManager, AuctionLockManager>();
+        services.AddSingleton<ILotLockManager, LotLockManager>();
+
         // Register application services
         services.AddScoped<IVehicleService, VehicleService>();
         services.AddScoped<IAuctionService, AuctionService>();

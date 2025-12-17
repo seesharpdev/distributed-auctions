@@ -24,12 +24,17 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <!-- ASP.NET Core packages for testing middleware and filters -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DistributedCarAuction.Domain\DistributedCarAuction.Domain.csproj" />
     <ProjectReference Include="..\..\src\DistributedCarAuction.Application\DistributedCarAuction.Application.csproj" />
     <ProjectReference Include="..\..\src\DistributedCarAuction.Infrastructure\DistributedCarAuction.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\DistributedCarAuction.API\DistributedCarAuction.API.csproj" />
   </ItemGroup>
 
 </Project>
