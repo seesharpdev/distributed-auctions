@@ -1,5 +1,6 @@
 namespace DistributedCarAuction.Application.Services;
 
+using DistributedCarAuction.Application.Common;
 using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Application.Interfaces;
 using DistributedCarAuction.Domain.Entities;
@@ -35,17 +36,28 @@ public class AuctionService : IAuctionService
         _lockManager = lockManager ?? throw new ArgumentNullException(nameof(lockManager));
     }
 
-    public async Task<Auction> CreateAuctionAsync(CreateAuctionRequest request)
+    public async Task<Result<Auction>> CreateAuctionAsync(CreateAuctionRequest request)
     {
-        await using IUnitOfWork uow = _unitOfWorkFactory.Create();
-        
-        Auction auction = new(request.Title, request.Description);
-        await uow.Auctions.AddAsync(auction);
-        await uow.CommitAsync();
-        
-        await _broadcastService.BroadcastAuctionAsync(auction);
-        
-        return auction;
+        // Validate request
+        if (string.IsNullOrWhiteSpace(request.Title))
+            return Error.Validation("Auction title is required.");
+
+        try
+        {
+            await using IUnitOfWork uow = _unitOfWorkFactory.Create();
+            
+            Auction auction = new(request.Title, request.Description);
+            await uow.Auctions.AddAsync(auction);
+            await uow.CommitAsync();
+            
+            await _broadcastService.BroadcastAuctionAsync(auction);
+            
+            return auction;
+        }
+        catch (Exception ex)
+        {
+            return Error.Internal($"Failed to create auction: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -54,10 +66,11 @@ public class AuctionService : IAuctionService
     /// Thread-safe: Uses per-auction locking to prevent concurrent state transitions.
     /// Handles concurrency conflicts with automatic retry.
     /// </summary>
-    public async Task StartAuctionAsync(Guid auctionId)
+    public async Task<Result> StartAuctionAsync(Guid auctionId)
     {
         Auction? auction = null;
         AuctionState newState = AuctionState.Created;
+        Error? error = null;
 
         SemaphoreSlim auctionLock = _lockManager.GetLock(auctionId);
         await auctionLock.WaitAsync();
@@ -69,8 +82,9 @@ public class AuctionService : IAuctionService
                 
                 try
                 {
-                    auction = await uow.Auctions.GetByIdAsync(auctionId) 
-                        ?? throw new InvalidOperationException($"Auction with ID {auctionId} not found");
+                    auction = await uow.Auctions.GetByIdAsync(auctionId);
+                    if (auction == null)
+                        return Result.Failure(Error.NotFound("Auction", auctionId));
                     
                     auction.Start();
                     await uow.Auctions.UpdateAsync(auction);
@@ -79,10 +93,19 @@ public class AuctionService : IAuctionService
                     newState = auction.State;
                     break; // Success
                 }
+                catch (InvalidOperationException ex)
+                {
+                    // Business rule violation (e.g., "Cannot start auction without lots")
+                    return Result.Failure(Error.InvalidState(ex.Message));
+                }
                 catch (ConcurrencyException) when (attempt < MaxRetryAttempts - 1)
                 {
                     // UoW is disposed automatically, discarding uncommitted changes
                     await Task.Delay(RetryBaseDelay * (int)Math.Pow(2, attempt));
+                }
+                catch (ConcurrencyException)
+                {
+                    error = Error.Conflict("The auction was modified by another request. Please try again.");
                 }
             }
         }
@@ -91,12 +114,17 @@ public class AuctionService : IAuctionService
             auctionLock.Release();
         }
 
+        if (error != null)
+            return Result.Failure(error);
+
         // Send notifications outside the lock to minimize lock hold time
         if (auction != null)
         {
             await _notificationService.NotifyAuctionStateChanged(auctionId, newState);
             await _broadcastService.BroadcastAuctionAsync(auction);
         }
+
+        return Result.Success();
     }
 
     /// <summary>
@@ -106,10 +134,11 @@ public class AuctionService : IAuctionService
     /// Handles concurrency conflicts with automatic retry.
     /// Releases the auction lock after closing (cleanup).
     /// </summary>
-    public async Task CloseAuctionAsync(Guid auctionId)
+    public async Task<Result> CloseAuctionAsync(Guid auctionId)
     {
         Auction? auction = null;
         AuctionState newState = AuctionState.Active;
+        Error? error = null;
 
         SemaphoreSlim auctionLock = _lockManager.GetLock(auctionId);
         await auctionLock.WaitAsync();
@@ -121,8 +150,9 @@ public class AuctionService : IAuctionService
                 
                 try
                 {
-                    auction = await uow.Auctions.GetByIdAsync(auctionId) 
-                        ?? throw new InvalidOperationException($"Auction with ID {auctionId} not found");
+                    auction = await uow.Auctions.GetByIdAsync(auctionId);
+                    if (auction == null)
+                        return Result.Failure(Error.NotFound("Auction", auctionId));
                     
                     auction.End();
                     await uow.Auctions.UpdateAsync(auction);
@@ -131,10 +161,19 @@ public class AuctionService : IAuctionService
                     newState = auction.State;
                     break; // Success
                 }
+                catch (InvalidOperationException ex)
+                {
+                    // Business rule violation (e.g., "Cannot end auction from Created state")
+                    return Result.Failure(Error.InvalidState(ex.Message));
+                }
                 catch (ConcurrencyException) when (attempt < MaxRetryAttempts - 1)
                 {
                     // UoW is disposed automatically, discarding uncommitted changes
                     await Task.Delay(RetryBaseDelay * (int)Math.Pow(2, attempt));
+                }
+                catch (ConcurrencyException)
+                {
+                    error = Error.Conflict("The auction was modified by another request. Please try again.");
                 }
             }
         }
@@ -143,6 +182,9 @@ public class AuctionService : IAuctionService
             auctionLock.Release();
         }
 
+        if (error != null)
+            return Result.Failure(error);
+
         // Send notifications outside the lock to minimize lock hold time
         if (auction != null)
         {
@@ -150,20 +192,27 @@ public class AuctionService : IAuctionService
             await _broadcastService.BroadcastAuctionAsync(auction);
             
             // Clean up the lock for this ended auction
-            // The lock manager will handle this gracefully even if called multiple times
             _lockManager.ReleaseLock(auctionId);
         }
+
+        return Result.Success();
     }
 
-    public async Task<Auction?> GetByIdAsync(Guid auctionId)
+    public async Task<Result<Auction>> GetByIdAsync(Guid auctionId)
     {
         await using IUnitOfWork uow = _unitOfWorkFactory.Create();
-        return await uow.Auctions.GetByIdAsync(auctionId);
+        Auction? auction = await uow.Auctions.GetByIdAsync(auctionId);
+        
+        if (auction == null)
+            return Error.NotFound("Auction", auctionId);
+        
+        return auction;
     }
 
-    public async Task<List<Auction>> GetAllAsync()
+    public async Task<Result<List<Auction>>> GetAllAsync()
     {
         await using IUnitOfWork uow = _unitOfWorkFactory.Create();
-        return await uow.Auctions.GetAllAsync();
+        List<Auction> auctions = await uow.Auctions.GetAllAsync();
+        return auctions;
     }
 }

@@ -1,5 +1,6 @@
 namespace DistributedCarAuction.UnitTests.Application.Services;
 
+using DistributedCarAuction.Application.Common;
 using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Application.Services;
 using DistributedCarAuction.Domain.Entities;
@@ -41,13 +42,14 @@ public class AuctionServiceTests
             .ReturnsAsync((Auction a) => a);
 
         // Act
-        Auction result = await _sut.CreateAuctionAsync(request);
+        Result<Auction> result = await _sut.CreateAuctionAsync(request);
 
         // Assert
-        result.Should().NotBeNull();
-        result.Title.Should().Be("Test Auction");
-        result.Description.Should().Be("Test Description");
-        result.State.Should().Be(AuctionState.Created);
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().NotBeNull();
+        result.Value.Title.Should().Be("Test Auction");
+        result.Value.Description.Should().Be("Test Description");
+        result.Value.State.Should().Be(AuctionState.Created);
 
         _fixture.AuctionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Auction>()), Times.Once);
         _fixture.UnitOfWorkMock.Verify(u => u.CommitAsync(), Times.Once);
@@ -55,16 +57,31 @@ public class AuctionServiceTests
     }
 
     [Fact]
-    public async Task CreateAuctionAsync_WithNullTitle_ThrowsArgumentException()
+    public async Task CreateAuctionAsync_WithNullTitle_ReturnsFailure()
     {
         // Arrange
         CreateAuctionRequest request = new(null!, "Description");
 
         // Act
-        Func<Task> act = async () => await _sut.CreateAuctionAsync(request);
+        Result<Auction> result = await _sut.CreateAuctionAsync(request);
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>();
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("VALIDATION_ERROR");
+    }
+
+    [Fact]
+    public async Task CreateAuctionAsync_WithEmptyTitle_ReturnsFailure()
+    {
+        // Arrange
+        CreateAuctionRequest request = new("", "Description");
+
+        // Act
+        Result<Auction> result = await _sut.CreateAuctionAsync(request);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("VALIDATION_ERROR");
     }
 
     #endregion
@@ -83,9 +100,10 @@ public class AuctionServiceTests
             .ReturnsAsync(auction);
 
         // Act
-        await _sut.StartAuctionAsync(auctionId);
+        Result result = await _sut.StartAuctionAsync(auctionId);
 
         // Assert
+        result.IsSuccess.Should().BeTrue();
         auction.State.Should().Be(AuctionState.Active);
         _fixture.AuctionRepositoryMock.Verify(r => r.UpdateAsync(auction), Times.Once);
         _fixture.UnitOfWorkMock.Verify(u => u.CommitAsync(), Times.Once);
@@ -93,7 +111,7 @@ public class AuctionServiceTests
     }
 
     [Fact]
-    public async Task StartAuctionAsync_WithNonExistentAuction_ThrowsInvalidOperationException()
+    public async Task StartAuctionAsync_WithNonExistentAuction_ReturnsNotFoundFailure()
     {
         // Arrange
         Guid auctionId = Guid.NewGuid();
@@ -103,15 +121,16 @@ public class AuctionServiceTests
             .ReturnsAsync((Auction?)null);
 
         // Act
-        Func<Task> act = async () => await _sut.StartAuctionAsync(auctionId);
+        Result result = await _sut.StartAuctionAsync(auctionId);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage($"*{auctionId}*not found*");
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("NOT_FOUND");
+        result.Error.Message.Should().Contain(auctionId.ToString());
     }
 
     [Fact]
-    public async Task StartAuctionAsync_WithAuctionWithoutLots_ThrowsInvalidOperationException()
+    public async Task StartAuctionAsync_WithAuctionWithoutLots_ReturnsInvalidStateFailure()
     {
         // Arrange
         Guid auctionId = Guid.NewGuid();
@@ -122,11 +141,12 @@ public class AuctionServiceTests
             .ReturnsAsync(auction);
 
         // Act
-        Func<Task> act = async () => await _sut.StartAuctionAsync(auctionId);
+        Result result = await _sut.StartAuctionAsync(auctionId);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*without lots*");
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("INVALID_STATE");
+        result.Error.Message.Should().Contain("without lots");
     }
 
     [Fact]
@@ -175,9 +195,10 @@ public class AuctionServiceTests
             });
 
         // Act
-        await _sut.StartAuctionAsync(auctionId);
+        Result result = await _sut.StartAuctionAsync(auctionId);
 
         // Assert - should have been called twice (first failed, second succeeded)
+        result.IsSuccess.Should().BeTrue();
         _fixture.UnitOfWorkMock.Verify(u => u.CommitAsync(), Times.Exactly(2));
     }
 
@@ -197,9 +218,10 @@ public class AuctionServiceTests
             .ReturnsAsync(auction);
 
         // Act
-        await _sut.CloseAuctionAsync(auctionId);
+        Result result = await _sut.CloseAuctionAsync(auctionId);
 
         // Assert
+        result.IsSuccess.Should().BeTrue();
         auction.State.Should().Be(AuctionState.Ended);
         _fixture.AuctionRepositoryMock.Verify(r => r.UpdateAsync(auction), Times.Once);
         _fixture.UnitOfWorkMock.Verify(u => u.CommitAsync(), Times.Once);
@@ -208,7 +230,7 @@ public class AuctionServiceTests
     }
 
     [Fact]
-    public async Task CloseAuctionAsync_WithNonExistentAuction_ThrowsInvalidOperationException()
+    public async Task CloseAuctionAsync_WithNonExistentAuction_ReturnsNotFoundFailure()
     {
         // Arrange
         Guid auctionId = Guid.NewGuid();
@@ -218,15 +240,15 @@ public class AuctionServiceTests
             .ReturnsAsync((Auction?)null);
 
         // Act
-        Func<Task> act = async () => await _sut.CloseAuctionAsync(auctionId);
+        Result result = await _sut.CloseAuctionAsync(auctionId);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage($"*{auctionId}*not found*");
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("NOT_FOUND");
     }
 
     [Fact]
-    public async Task CloseAuctionAsync_WithCreatedAuction_ThrowsInvalidOperationException()
+    public async Task CloseAuctionAsync_WithCreatedAuction_ReturnsInvalidStateFailure()
     {
         // Arrange
         Guid auctionId = Guid.NewGuid();
@@ -237,11 +259,12 @@ public class AuctionServiceTests
             .ReturnsAsync(auction);
 
         // Act
-        Func<Task> act = async () => await _sut.CloseAuctionAsync(auctionId);
+        Result result = await _sut.CloseAuctionAsync(auctionId);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*Created state*");
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("INVALID_STATE");
+        result.Error.Message.Should().Contain("Created state");
     }
 
     #endregion
@@ -249,7 +272,7 @@ public class AuctionServiceTests
     #region GetByIdAsync Tests
 
     [Fact]
-    public async Task GetByIdAsync_WithExistingAuction_ReturnsAuction()
+    public async Task GetByIdAsync_WithExistingAuction_ReturnsSuccess()
     {
         // Arrange
         Guid auctionId = Guid.NewGuid();
@@ -260,15 +283,16 @@ public class AuctionServiceTests
             .ReturnsAsync(auction);
 
         // Act
-        Auction? result = await _sut.GetByIdAsync(auctionId);
+        Result<Auction> result = await _sut.GetByIdAsync(auctionId);
 
         // Assert
-        result.Should().NotBeNull();
-        result!.Title.Should().Be("Test Auction");
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().NotBeNull();
+        result.Value.Title.Should().Be("Test Auction");
     }
 
     [Fact]
-    public async Task GetByIdAsync_WithNonExistingAuction_ReturnsNull()
+    public async Task GetByIdAsync_WithNonExistingAuction_ReturnsNotFoundFailure()
     {
         // Arrange
         Guid auctionId = Guid.NewGuid();
@@ -278,10 +302,11 @@ public class AuctionServiceTests
             .ReturnsAsync((Auction?)null);
 
         // Act
-        Auction? result = await _sut.GetByIdAsync(auctionId);
+        Result<Auction> result = await _sut.GetByIdAsync(auctionId);
 
         // Assert
-        result.Should().BeNull();
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("NOT_FOUND");
     }
 
     #endregion
@@ -303,10 +328,11 @@ public class AuctionServiceTests
             .ReturnsAsync(auctions);
 
         // Act
-        List<Auction> result = await _sut.GetAllAsync();
+        Result<List<Auction>> result = await _sut.GetAllAsync();
 
         // Assert
-        result.Should().HaveCount(2);
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().HaveCount(2);
     }
 
     #endregion

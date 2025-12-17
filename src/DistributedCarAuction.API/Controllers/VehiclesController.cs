@@ -1,6 +1,8 @@
 namespace DistributedCarAuction.API.Controllers;
 
 using DistributedCarAuction.API.Authorization;
+using DistributedCarAuction.API.Extensions;
+using DistributedCarAuction.Application.Common;
 using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Application.Interfaces;
 using DistributedCarAuction.Domain.Entities;
@@ -23,24 +25,21 @@ public class VehiclesController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateVehicle([FromBody] CreateVehicleRequest request)
     {
-        Vehicle vehicle = await _vehicleService.CreateVehicleAsync(request);
-        return CreatedAtAction(nameof(GetVehicle), new { id = vehicle.Id }, vehicle);
+        Result<Vehicle> result = await _vehicleService.CreateVehicleAsync(request);
+        return result.ToCreatedResult(this, nameof(GetVehicle), vehicle => new { id = vehicle.Id });
     }
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetVehicle(Guid id)
     {
-        Vehicle? vehicle = await _vehicleService.GetByIdAsync(id);
-        if (vehicle == null)
-            return NotFound();
-
-        return Ok(vehicle);
+        Result<Vehicle> result = await _vehicleService.GetByIdAsync(id);
+        return result.ToActionResult(this);
     }
 
     [HttpPost("search")]
     public async Task<IActionResult> SearchVehicles([FromBody] SearchFilter filter)
     {
-        List<Vehicle> vehicles = await _vehicleService.SearchAsync(filter);
-        return Ok(vehicles);
+        Result<List<Vehicle>> result = await _vehicleService.SearchAsync(filter);
+        return result.ToActionResult(this);
     }
 }

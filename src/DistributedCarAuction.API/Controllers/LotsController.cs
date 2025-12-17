@@ -1,6 +1,8 @@
 namespace DistributedCarAuction.API.Controllers;
 
 using DistributedCarAuction.API.Authorization;
+using DistributedCarAuction.API.Extensions;
+using DistributedCarAuction.Application.Common;
 using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Application.Interfaces;
 using DistributedCarAuction.Domain.Entities;
@@ -23,24 +25,22 @@ public class LotsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateLot([FromBody] CreateLotRequest request)
     {
-        Lot lot = await _lotService.CreateLotAsync(request);
-        return CreatedAtAction(nameof(GetLot), new { id = lot.Id }, lot);
+        Result<Lot> result = await _lotService.CreateLotAsync(request);
+        return result.ToCreatedResult(this, nameof(GetLot), lot => new { id = lot.Id });
     }
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetLot(Guid id)
     {
-        Lot? lot = await _lotService.GetByIdAsync(id);
-        if (lot == null)
-            return NotFound();
-
-        return Ok(lot);
+        Result<Lot> result = await _lotService.GetByIdAsync(id);
+        return result.ToActionResult(this);
     }
 
     [HttpPost("bids")]
     [EnableRateLimiting("bids")]
     public async Task<IActionResult> PlaceBid([FromBody] BidRequest request)
     {
+        // BidResult is already a result-like type with Success/Message
         BidResult result = await _lotService.PlaceBidAsync(request);
         
         if (!result.Success)
@@ -52,14 +52,23 @@ public class LotsController : ControllerBase
     [HttpGet("{id}/highest-bid")]
     public async Task<IActionResult> GetHighestBid(Guid id)
     {
-        decimal highestBid = await _lotService.GetHighestBidAsync(id);
-        return Ok(new { lotId = id, highestBid });
+        Result<decimal> result = await _lotService.GetHighestBidAsync(id);
+        
+        if (result.IsFailure)
+            return result.ToActionResult(this);
+
+        return Ok(new { lotId = id, highestBid = result.Value });
     }
 
     [HttpGet("{id}/winner")]
     public async Task<IActionResult> GetWinner(Guid id)
     {
-        Guid? winnerId = await _lotService.GetWinnerAsync(id);
+        Result<Guid?> result = await _lotService.GetWinnerAsync(id);
+        
+        if (result.IsFailure)
+            return result.ToActionResult(this);
+
+        Guid? winnerId = result.Value;
         
         if (winnerId == null)
             return Ok(new { lotId = id, winner = (Guid?)null, message = "No winner yet or reserve not met" });

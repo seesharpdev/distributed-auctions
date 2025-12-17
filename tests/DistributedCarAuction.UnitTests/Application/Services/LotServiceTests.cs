@@ -1,6 +1,7 @@
 namespace DistributedCarAuction.UnitTests.Application.Services;
 
 using AutoFixture;
+using DistributedCarAuction.Application.Common;
 using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Application.Services;
 using DistributedCarAuction.Domain.Entities;
@@ -52,14 +53,15 @@ public class LotServiceTests
             .ReturnsAsync(auction);
 
         // Act
-        Lot result = await _sut.CreateLotAsync(request);
+        Result<Lot> result = await _sut.CreateLotAsync(request);
 
         // Assert
-        result.Should().NotBeNull();
-        result.AuctionId.Should().Be(auctionId);
-        result.Vehicle.Should().Be(vehicle);
-        result.StartingBid.Should().Be(10000m);
-        result.ReservePrice.Should().Be(15000m);
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().NotBeNull();
+        result.Value.AuctionId.Should().Be(auctionId);
+        result.Value.Vehicle.Should().Be(vehicle);
+        result.Value.StartingBid.Should().Be(10000m);
+        result.Value.ReservePrice.Should().Be(15000m);
 
         _fixture.LotRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Lot>()), Times.Once);
         _fixture.AuctionRepositoryMock.Verify(r => r.UpdateAsync(auction), Times.Once);
@@ -67,7 +69,7 @@ public class LotServiceTests
     }
 
     [Fact]
-    public async Task CreateLotAsync_WithNonExistentVehicle_ThrowsInvalidOperationException()
+    public async Task CreateLotAsync_WithNonExistentVehicle_ReturnsNotFoundFailure()
     {
         // Arrange
         Guid auctionId = Guid.NewGuid();
@@ -79,15 +81,16 @@ public class LotServiceTests
             .ReturnsAsync((Vehicle?)null);
 
         // Act
-        Func<Task> act = async () => await _sut.CreateLotAsync(request);
+        Result<Lot> result = await _sut.CreateLotAsync(request);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage($"*Vehicle*{vehicleId}*not found*");
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("NOT_FOUND");
+        result.Error.Message.Should().Contain("Vehicle");
     }
 
     [Fact]
-    public async Task CreateLotAsync_WithNonExistentAuction_ThrowsInvalidOperationException()
+    public async Task CreateLotAsync_WithNonExistentAuction_ReturnsNotFoundFailure()
     {
         // Arrange
         Guid auctionId = Guid.NewGuid();
@@ -104,11 +107,12 @@ public class LotServiceTests
             .ReturnsAsync((Auction?)null);
 
         // Act
-        Func<Task> act = async () => await _sut.CreateLotAsync(request);
+        Result<Lot> result = await _sut.CreateLotAsync(request);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage($"*Auction*{auctionId}*not found*");
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("NOT_FOUND");
+        result.Error.Message.Should().Contain("Auction");
     }
 
     [Fact]
@@ -141,10 +145,11 @@ public class LotServiceTests
             });
 
         // Act
-        Lot result = await _sut.CreateLotAsync(request);
+        Result<Lot> result = await _sut.CreateLotAsync(request);
 
         // Assert
-        result.Should().NotBeNull();
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().NotBeNull();
         _fixture.UnitOfWorkMock.Verify(u => u.CommitAsync(), Times.Exactly(2));
     }
 
@@ -383,14 +388,15 @@ public class LotServiceTests
             .ReturnsAsync(lot);
 
         // Act
-        decimal result = await _sut.GetHighestBidAsync(lotId);
+        Result<decimal> result = await _sut.GetHighestBidAsync(lotId);
 
         // Assert
-        result.Should().Be(20000m);
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().Be(20000m);
     }
 
     [Fact]
-    public async Task GetHighestBidAsync_WithNonExistentLot_ThrowsInvalidOperationException()
+    public async Task GetHighestBidAsync_WithNonExistentLot_ReturnsNotFoundFailure()
     {
         // Arrange
         Guid lotId = Guid.NewGuid();
@@ -400,11 +406,11 @@ public class LotServiceTests
             .ReturnsAsync((Lot?)null);
 
         // Act
-        Func<Task> act = async () => await _sut.GetHighestBidAsync(lotId);
+        Result<decimal> result = await _sut.GetHighestBidAsync(lotId);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage($"*{lotId}*not found*");
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("NOT_FOUND");
     }
 
     #endregion
@@ -427,14 +433,15 @@ public class LotServiceTests
             .ReturnsAsync(lot);
 
         // Act
-        Guid? result = await _sut.GetWinnerAsync(lotId);
+        Result<Guid?> result = await _sut.GetWinnerAsync(lotId);
 
         // Assert
-        result.Should().Be(winnerId);
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().Be(winnerId);
     }
 
     [Fact]
-    public async Task GetWinnerAsync_WithBidsBelowReserve_ReturnsNull()
+    public async Task GetWinnerAsync_WithBidsBelowReserve_ReturnsNullWinner()
     {
         // Arrange
         Guid lotId = Guid.NewGuid();
@@ -448,10 +455,71 @@ public class LotServiceTests
             .ReturnsAsync(lot);
 
         // Act
-        Guid? result = await _sut.GetWinnerAsync(lotId);
+        Result<Guid?> result = await _sut.GetWinnerAsync(lotId);
 
         // Assert
-        result.Should().BeNull();
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetWinnerAsync_WithNonExistentLot_ReturnsNotFoundFailure()
+    {
+        // Arrange
+        Guid lotId = Guid.NewGuid();
+
+        _fixture.LotRepositoryMock
+            .Setup(r => r.GetByIdAsync(lotId))
+            .ReturnsAsync((Lot?)null);
+
+        // Act
+        Result<Guid?> result = await _sut.GetWinnerAsync(lotId);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("NOT_FOUND");
+    }
+
+    #endregion
+
+    #region GetByIdAsync Tests
+
+    [Fact]
+    public async Task GetByIdAsync_WithExistingLot_ReturnsLot()
+    {
+        // Arrange
+        Guid lotId = Guid.NewGuid();
+        Vehicle vehicle = _fixture.Fixture.Create<Vehicle>();
+        Lot lot = new(Guid.NewGuid(), vehicle, 10000m, null);
+
+        _fixture.LotRepositoryMock
+            .Setup(r => r.GetByIdAsync(lotId))
+            .ReturnsAsync(lot);
+
+        // Act
+        Result<Lot> result = await _sut.GetByIdAsync(lotId);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().Be(lot);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WithNonExistentLot_ReturnsNotFoundFailure()
+    {
+        // Arrange
+        Guid lotId = Guid.NewGuid();
+
+        _fixture.LotRepositoryMock
+            .Setup(r => r.GetByIdAsync(lotId))
+            .ReturnsAsync((Lot?)null);
+
+        // Act
+        Result<Lot> result = await _sut.GetByIdAsync(lotId);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be("NOT_FOUND");
     }
 
     #endregion

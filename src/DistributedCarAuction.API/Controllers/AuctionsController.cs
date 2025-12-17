@@ -1,6 +1,8 @@
 namespace DistributedCarAuction.API.Controllers;
 
 using DistributedCarAuction.API.Authorization;
+using DistributedCarAuction.API.Extensions;
+using DistributedCarAuction.Application.Common;
 using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Application.Interfaces;
 using DistributedCarAuction.Domain.Entities;
@@ -23,38 +25,35 @@ public class AuctionsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateAuction([FromBody] CreateAuctionRequest request)
     {
-        Auction auction = await _auctionService.CreateAuctionAsync(request);
-        return CreatedAtAction(nameof(GetAuction), new { id = auction.Id }, auction);
+        Result<Auction> result = await _auctionService.CreateAuctionAsync(request);
+        return result.ToCreatedResult(this, nameof(GetAuction), auction => new { id = auction.Id });
     }
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetAuction(Guid id)
     {
-        Auction? auction = await _auctionService.GetByIdAsync(id);
-        if (auction == null)
-            return NotFound();
-
-        return Ok(auction);
+        Result<Auction> result = await _auctionService.GetByIdAsync(id);
+        return result.ToActionResult(this);
     }
 
     [HttpGet]
     public async Task<IActionResult> GetAllAuctions()
     {
-        List<Auction> auctions = await _auctionService.GetAllAsync();
-        return Ok(auctions);
+        Result<List<Auction>> result = await _auctionService.GetAllAsync();
+        return result.ToActionResult(this);
     }
 
     [HttpPost("{id}/start")]
     public async Task<IActionResult> StartAuction(Guid id)
     {
-        await _auctionService.StartAuctionAsync(id);
-        return Ok(new { message = "Auction started successfully" });
+        Result result = await _auctionService.StartAuctionAsync(id);
+        return result.ToActionResult(this, new { message = "Auction started successfully" });
     }
 
     [HttpPost("{id}/close")]
     public async Task<IActionResult> CloseAuction(Guid id)
     {
-        await _auctionService.CloseAuctionAsync(id);
-        return Ok(new { message = "Auction closed successfully" });
+        Result result = await _auctionService.CloseAuctionAsync(id);
+        return result.ToActionResult(this, new { message = "Auction closed successfully" });
     }
 }

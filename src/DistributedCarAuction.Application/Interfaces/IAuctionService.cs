@@ -1,18 +1,36 @@
 namespace DistributedCarAuction.Application.Interfaces;
 
+using DistributedCarAuction.Application.Common;
 using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Domain.Entities;
 
 public interface IAuctionService
 {
-    Task<Auction> CreateAuctionAsync(CreateAuctionRequest request);
+    /// <summary>
+    /// Creates a new auction.
+    /// </summary>
+    Task<Result<Auction>> CreateAuctionAsync(CreateAuctionRequest request);
 
-    Task StartAuctionAsync(Guid auctionId);
+    /// <summary>
+    /// Starts an auction, enabling bid acceptance.
+    /// Returns failure if auction not found or in invalid state.
+    /// </summary>
+    Task<Result> StartAuctionAsync(Guid auctionId);
 
-    Task CloseAuctionAsync(Guid auctionId);
+    /// <summary>
+    /// Closes an auction, preventing further bids.
+    /// Returns failure if auction not found or in invalid state.
+    /// </summary>
+    Task<Result> CloseAuctionAsync(Guid auctionId);
 
-    Task<Auction?> GetByIdAsync(Guid auctionId);
+    /// <summary>
+    /// Gets an auction by ID.
+    /// Returns failure with NOT_FOUND if auction doesn't exist.
+    /// </summary>
+    Task<Result<Auction>> GetByIdAsync(Guid auctionId);
 
-    Task<List<Auction>> GetAllAsync();
+    /// <summary>
+    /// Gets all auctions.
+    /// </summary>
+    Task<Result<List<Auction>>> GetAllAsync();
 }
-

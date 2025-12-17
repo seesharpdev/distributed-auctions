@@ -4,7 +4,6 @@ using AutoFixture;
 using AutoFixture.AutoMoq;
 using DistributedCarAuction.Application.Interfaces;
 using DistributedCarAuction.Application.Interfaces.Repositories;
-using DistributedCarAuction.Application.Services;
 using DistributedCarAuction.Domain.Entities;
 using Moq;
 using Xunit;

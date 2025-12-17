@@ -1,5 +1,6 @@
 namespace DistributedCarAuction.Application.Services;
 
+using DistributedCarAuction.Application.Common;
 using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Application.Interfaces;
 using DistributedCarAuction.Domain.Entities;
@@ -47,7 +48,7 @@ public class LotService : ILotService
     /// Thread-safe: Uses per-auction locking to prevent concurrent lot additions from conflicting.
     /// Handles concurrency conflicts with automatic retry.
     /// </summary>
-    public async Task<Lot> CreateLotAsync(CreateLotRequest request)
+    public async Task<Result<Lot>> CreateLotAsync(CreateLotRequest request)
     {
         SemaphoreSlim auctionLock = _auctionLockManager.GetLock(request.AuctionId);
         await auctionLock.WaitAsync();
@@ -62,12 +63,14 @@ public class LotService : ILotService
                 try
                 {
                     // Validate vehicle exists
-                    Vehicle? vehicle = await uow.Vehicles.GetByIdAsync(request.VehicleId) 
-                        ?? throw new InvalidOperationException($"Vehicle with ID {request.VehicleId} not found");
+                    Vehicle? vehicle = await uow.Vehicles.GetByIdAsync(request.VehicleId);
+                    if (vehicle == null)
+                        return Error.NotFound("Vehicle", request.VehicleId);
 
                     // Validate auction exists and get fresh copy under lock
-                    Auction? auction = await uow.Auctions.GetByIdAsync(request.AuctionId) 
-                        ?? throw new InvalidOperationException($"Auction with ID {request.AuctionId} not found");
+                    Auction? auction = await uow.Auctions.GetByIdAsync(request.AuctionId);
+                    if (auction == null)
+                        return Error.NotFound("Auction", request.AuctionId);
 
                     Lot lot = new(request.AuctionId, vehicle, request.StartingBid, request.ReservePrice);
                     
@@ -83,6 +86,11 @@ public class LotService : ILotService
                     
                     return lot;
                 }
+                catch (InvalidOperationException ex)
+                {
+                    // Business rule violation (e.g., can't add lot to active auction)
+                    return Error.InvalidState(ex.Message);
+                }
                 catch (ConcurrencyException) when (attempt < MaxRetryAttempts - 1)
                 {
                     // UoW is disposed automatically, discarding uncommitted changes
@@ -92,7 +100,7 @@ public class LotService : ILotService
             }
 
             // If we get here, all retries failed
-            throw new InvalidOperationException("Failed to create lot after multiple attempts due to concurrent modifications");
+            return Error.Conflict("Failed to create lot after multiple attempts due to concurrent modifications.");
         }
         finally
         {
@@ -223,25 +231,36 @@ public class LotService : ILotService
         }
     }
 
-    public async Task<decimal> GetHighestBidAsync(Guid lotId)
+    public async Task<Result<decimal>> GetHighestBidAsync(Guid lotId)
     {
         await using IUnitOfWork uow = _unitOfWorkFactory.Create();
-        Lot? lot = await uow.Lots.GetByIdAsync(lotId) 
-            ?? throw new InvalidOperationException($"Lot with ID {lotId} not found");
+        Lot? lot = await uow.Lots.GetByIdAsync(lotId);
+        
+        if (lot == null)
+            return Error.NotFound("Lot", lotId);
+        
         return lot.GetHighestBidAmount();
     }
 
-    public async Task<Guid?> GetWinnerAsync(Guid lotId)
+    public async Task<Result<Guid?>> GetWinnerAsync(Guid lotId)
     {
         await using IUnitOfWork uow = _unitOfWorkFactory.Create();
-        Lot? lot = await uow.Lots.GetByIdAsync(lotId) 
-            ?? throw new InvalidOperationException($"Lot with ID {lotId} not found");
+        Lot? lot = await uow.Lots.GetByIdAsync(lotId);
+        
+        if (lot == null)
+            return Error.NotFound("Lot", lotId);
+        
         return lot.GetWinningBidderId();
     }
 
-    public async Task<Lot?> GetByIdAsync(Guid lotId)
+    public async Task<Result<Lot>> GetByIdAsync(Guid lotId)
     {
         await using IUnitOfWork uow = _unitOfWorkFactory.Create();
-        return await uow.Lots.GetByIdAsync(lotId);
+        Lot? lot = await uow.Lots.GetByIdAsync(lotId);
+        
+        if (lot == null)
+            return Error.NotFound("Lot", lotId);
+        
+        return lot;
     }
 }

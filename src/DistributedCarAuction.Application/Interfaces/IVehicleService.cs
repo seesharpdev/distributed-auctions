@@ -1,13 +1,25 @@
 namespace DistributedCarAuction.Application.Interfaces;
 
+using DistributedCarAuction.Application.Common;
 using DistributedCarAuction.Application.DTOs;
 using DistributedCarAuction.Domain.Entities;
 
 public interface IVehicleService
 {
-    Task<Vehicle> CreateVehicleAsync(CreateVehicleRequest request);
+    /// <summary>
+    /// Creates a new vehicle.
+    /// Returns failure if validation fails.
+    /// </summary>
+    Task<Result<Vehicle>> CreateVehicleAsync(CreateVehicleRequest request);
 
-    Task<List<Vehicle>> SearchAsync(SearchFilter searchFilter);
+    /// <summary>
+    /// Searches for vehicles matching the filter.
+    /// </summary>
+    Task<Result<List<Vehicle>>> SearchAsync(SearchFilter searchFilter);
 
-    Task<Vehicle?> GetByIdAsync(Guid vehicleId);
+    /// <summary>
+    /// Gets a vehicle by ID.
+    /// Returns failure with NOT_FOUND if vehicle doesn't exist.
+    /// </summary>
+    Task<Result<Vehicle>> GetByIdAsync(Guid vehicleId);
 }
