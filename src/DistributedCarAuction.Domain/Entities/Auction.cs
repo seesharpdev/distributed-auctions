@@ -2,6 +2,7 @@ namespace DistributedCarAuction.Domain.Entities;
 
 using DistributedCarAuction.Domain.Common;
 using DistributedCarAuction.Domain.Enums;
+using DistributedCarAuction.Domain.Exceptions;
 
 public class Auction : BaseEntity
 {
@@ -60,7 +61,7 @@ public class Auction : BaseEntity
         lock (_stateLock)
         {
             if (State != AuctionState.Created)
-                throw new InvalidOperationException("Lots can only be added to auctions in Created state");
+                throw new CannotAddLotException(Id, State.ToString());
 
             lock (_lotsLock)
             {
@@ -80,7 +81,7 @@ public class Auction : BaseEntity
         lock (_stateLock)
         {
             if (State != AuctionState.Created)
-                throw new InvalidOperationException($"Cannot start auction from {State} state");
+                throw new InvalidAuctionStateException(Id, State.ToString(), "start");
 
             int lotCount;
             lock (_lotsLock)
@@ -89,7 +90,7 @@ public class Auction : BaseEntity
             }
 
             if (lotCount == 0)
-                throw new InvalidOperationException("Cannot start auction without lots");
+                throw new AuctionHasNoLotsException(Id);
 
             State = AuctionState.Active;
             StartTime = DateTime.UtcNow;
@@ -106,7 +107,7 @@ public class Auction : BaseEntity
         lock (_stateLock)
         {
             if (State != AuctionState.Active)
-                throw new InvalidOperationException($"Cannot end auction from {State} state");
+                throw new InvalidAuctionStateException(Id, State.ToString(), "end");
 
             State = AuctionState.Ended;
             EndTime = DateTime.UtcNow;

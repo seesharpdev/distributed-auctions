@@ -93,7 +93,7 @@ public class AuctionService : IAuctionService
                     newState = auction.State;
                     break; // Success
                 }
-                catch (InvalidOperationException ex)
+                catch (BusinessRuleException ex)
                 {
                     // Business rule violation (e.g., "Cannot start auction without lots")
                     return Result.Failure(Error.InvalidState(ex.Message));
@@ -161,7 +161,7 @@ public class AuctionService : IAuctionService
                     newState = auction.State;
                     break; // Success
                 }
-                catch (InvalidOperationException ex)
+                catch (BusinessRuleException ex)
                 {
                     // Business rule violation (e.g., "Cannot end auction from Created state")
                     return Result.Failure(Error.InvalidState(ex.Message));

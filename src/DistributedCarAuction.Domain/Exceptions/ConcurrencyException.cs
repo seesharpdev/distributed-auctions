@@ -8,6 +8,8 @@ namespace DistributedCarAuction.Domain.Exceptions;
 /// </summary>
 public class ConcurrencyException : DomainException
 {
+    public override int HttpStatusCode => 409;
+
     /// <summary>
     /// The type of entity that had the conflict.
     /// </summary>

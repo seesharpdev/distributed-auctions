@@ -6,6 +6,8 @@ namespace DistributedCarAuction.Domain.Exceptions;
 /// </summary>
 public class EntityNotFoundException : DomainException
 {
+    public override int HttpStatusCode => 404;
+
     public string EntityType { get; }
     public Guid EntityId { get; }
 

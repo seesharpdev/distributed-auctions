@@ -3,6 +3,7 @@ namespace DistributedCarAuction.UnitTests.Domain.Entities;
 using AutoFixture.Xunit2;
 using DistributedCarAuction.Domain.Entities;
 using DistributedCarAuction.Domain.Enums;
+using DistributedCarAuction.Domain.Exceptions;
 using DistributedCarAuction.UnitTests.Fixtures;
 using FluentAssertions;
 using Xunit;
@@ -88,7 +89,7 @@ public class AuctionTests
     }
 
     [Theory, AutoDomainData]
-    public void AddLot_InActiveState_ThrowsInvalidOperationException(Auction auction, Lot lot1, Lot lot2)
+    public void AddLot_InActiveState_ThrowsCannotAddLotException(Auction auction, Lot lot1, Lot lot2)
     {
         // Arrange
         auction.AddLot(lot1);
@@ -98,12 +99,12 @@ public class AuctionTests
         var act = () => auction.AddLot(lot2);
 
         // Assert
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*Created state*");
+        act.Should().Throw<CannotAddLotException>()
+            .Where(ex => ex.AuctionId == auction.Id && ex.AuctionState == "Active");
     }
 
     [Theory, AutoDomainData]
-    public void AddLot_InEndedState_ThrowsInvalidOperationException(Auction auction, Lot lot1, Lot lot2)
+    public void AddLot_InEndedState_ThrowsCannotAddLotException(Auction auction, Lot lot1, Lot lot2)
     {
         // Arrange
         auction.AddLot(lot1);
@@ -114,8 +115,8 @@ public class AuctionTests
         var act = () => auction.AddLot(lot2);
 
         // Assert
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*Created state*");
+        act.Should().Throw<CannotAddLotException>()
+            .Where(ex => ex.AuctionId == auction.Id && ex.AuctionState == "Ended");
     }
 
     #endregion
@@ -151,18 +152,18 @@ public class AuctionTests
     }
 
     [Theory, AutoDomainData]
-    public void Start_WithoutLots_ThrowsInvalidOperationException(Auction auction)
+    public void Start_WithoutLots_ThrowsAuctionHasNoLotsException(Auction auction)
     {
         // Act
         var act = () => auction.Start();
 
         // Assert
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*without lots*");
+        act.Should().Throw<AuctionHasNoLotsException>()
+            .Where(ex => ex.AuctionId == auction.Id);
     }
 
     [Theory, AutoDomainData]
-    public void Start_FromActiveState_ThrowsInvalidOperationException(Auction auction, Lot lot)
+    public void Start_FromActiveState_ThrowsInvalidAuctionStateException(Auction auction, Lot lot)
     {
         // Arrange
         auction.AddLot(lot);
@@ -172,12 +173,12 @@ public class AuctionTests
         var act = () => auction.Start();
 
         // Assert
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*Cannot start*");
+        act.Should().Throw<InvalidAuctionStateException>()
+            .Where(ex => ex.AuctionId == auction.Id && ex.CurrentState == "Active" && ex.AttemptedOperation == "start");
     }
 
     [Theory, AutoDomainData]
-    public void Start_FromEndedState_ThrowsInvalidOperationException(Auction auction, Lot lot)
+    public void Start_FromEndedState_ThrowsInvalidAuctionStateException(Auction auction, Lot lot)
     {
         // Arrange
         auction.AddLot(lot);
@@ -188,8 +189,8 @@ public class AuctionTests
         var act = () => auction.Start();
 
         // Assert
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*Cannot start*");
+        act.Should().Throw<InvalidAuctionStateException>()
+            .Where(ex => ex.AuctionId == auction.Id && ex.CurrentState == "Ended" && ex.AttemptedOperation == "start");
     }
 
     #endregion
@@ -227,18 +228,18 @@ public class AuctionTests
     }
 
     [Theory, AutoDomainData]
-    public void End_FromCreatedState_ThrowsInvalidOperationException(Auction auction)
+    public void End_FromCreatedState_ThrowsInvalidAuctionStateException(Auction auction)
     {
         // Act
         var act = () => auction.End();
 
         // Assert
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*Cannot end*");
+        act.Should().Throw<InvalidAuctionStateException>()
+            .Where(ex => ex.AuctionId == auction.Id && ex.CurrentState == "Created" && ex.AttemptedOperation == "end");
     }
 
     [Theory, AutoDomainData]
-    public void End_FromEndedState_ThrowsInvalidOperationException(Auction auction, Lot lot)
+    public void End_FromEndedState_ThrowsInvalidAuctionStateException(Auction auction, Lot lot)
     {
         // Arrange
         auction.AddLot(lot);
@@ -249,8 +250,8 @@ public class AuctionTests
         var act = () => auction.End();
 
         // Assert
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*Cannot end*");
+        act.Should().Throw<InvalidAuctionStateException>()
+            .Where(ex => ex.AuctionId == auction.Id && ex.CurrentState == "Ended" && ex.AttemptedOperation == "end");
     }
 
     #endregion

@@ -45,6 +45,13 @@ public record ApiError
     public string? TraceId { get; init; }
 
     /// <summary>
+    /// Machine-readable error code for programmatic handling.
+    /// </summary>
+    [JsonPropertyName("errorCode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ErrorCode { get; init; }
+
+    /// <summary>
     /// Timestamp when the error occurred.
     /// </summary>
     [JsonPropertyName("timestamp")]

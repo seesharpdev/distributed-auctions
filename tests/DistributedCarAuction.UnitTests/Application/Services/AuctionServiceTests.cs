@@ -146,7 +146,7 @@ public class AuctionServiceTests
         // Assert
         result.IsFailure.Should().BeTrue();
         result.Error!.Code.Should().Be("INVALID_STATE");
-        result.Error.Message.Should().Contain("without lots");
+        result.Error.Message.Should().Contain("without any lots");
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public class AuctionServiceTests
         // Assert
         result.IsFailure.Should().BeTrue();
         result.Error!.Code.Should().Be("INVALID_STATE");
-        result.Error.Message.Should().Contain("Created state");
+        result.Error.Message.Should().Contain("Current state: Created");
     }
 
     #endregion

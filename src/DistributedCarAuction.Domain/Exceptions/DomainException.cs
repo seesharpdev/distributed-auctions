@@ -11,6 +11,13 @@ public abstract class DomainException : Exception
     /// </summary>
     public string ErrorCode { get; }
 
+    /// <summary>
+    /// The HTTP status code that should be returned for this exception.
+    /// Allows the exception to carry its own mapping, simplifying middleware logic.
+    /// Default: 400 (Bad Request)
+    /// </summary>
+    public virtual int HttpStatusCode => 400;
+
     protected DomainException(string errorCode, string message) : base(message)
     {
         ErrorCode = errorCode;

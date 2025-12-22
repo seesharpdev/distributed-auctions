@@ -72,21 +72,8 @@ public class GlobalExceptionMiddleware
     {
         return exception switch
         {
-            // Domain exceptions - map to specific status codes
-            EntityNotFoundException ex => ApiError.NotFound(
-                ex.Message,
-                traceId,
-                instance),
-
-            ConcurrencyException ex => ApiError.Conflict(
-                GetSafeMessage(ex, "The resource was modified by another request. Please retry."),
-                traceId,
-                instance),
-
-            BusinessRuleException ex => ApiError.BadRequest(
-                ex.Message,
-                traceId,
-                instance),
+            // Domain exceptions - use HttpStatusCode from the exception itself
+            DomainException domainEx => MapDomainException(domainEx, traceId, instance),
 
             // Standard .NET exceptions
             ArgumentNullException ex => ApiError.BadRequest(
@@ -131,6 +118,51 @@ public class GlobalExceptionMiddleware
                 instance)
         };
     }
+
+    /// <summary>
+    /// Maps a DomainException to an ApiError using the exception's HttpStatusCode property.
+    /// This simplifies the mapping logic as each exception carries its own status code.
+    /// </summary>
+    private ApiError MapDomainException(DomainException exception, string traceId, string instance)
+    {
+        int statusCode = exception.HttpStatusCode;
+        string title = GetTitleForStatusCode(statusCode);
+        string type = GetTypeForStatusCode(statusCode);
+        
+        // For 409 Conflict, use a safe message in production
+        string detail = statusCode == 409 
+            ? GetSafeMessage(exception, "The resource was modified by another request. Please retry.")
+            : exception.Message;
+
+        return new ApiError
+        {
+            Type = type,
+            Title = title,
+            Status = statusCode,
+            Detail = detail,
+            TraceId = traceId,
+            Instance = instance,
+            ErrorCode = exception.ErrorCode
+        };
+    }
+
+    private static string GetTitleForStatusCode(int statusCode) => statusCode switch
+    {
+        400 => "Bad Request",
+        404 => "Not Found",
+        409 => "Conflict",
+        422 => "Unprocessable Entity",
+        _ => "Error"
+    };
+
+    private static string GetTypeForStatusCode(int statusCode) => statusCode switch
+    {
+        400 => "https://tools.ietf.org/html/rfc7231#section-6.5.1",
+        404 => "https://tools.ietf.org/html/rfc7231#section-6.5.4",
+        409 => "https://tools.ietf.org/html/rfc7231#section-6.5.8",
+        422 => "https://tools.ietf.org/html/rfc4918#section-11.2",
+        _ => "https://tools.ietf.org/html/rfc7231#section-6.6.1"
+    };
 
     /// <summary>
     /// Returns the exception message in development, or a safe fallback in production.
