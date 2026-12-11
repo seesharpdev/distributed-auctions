@@ -50,7 +50,7 @@ The CI pipeline runs on every push and pull request to `main`:
 - Restores dependencies
 - Builds the solution in Release configuration
 - Runs all unit and integration tests
-- Uploads test coverage reports as artifacts
+- Publishes test results as a check run
 
 ## License
 
