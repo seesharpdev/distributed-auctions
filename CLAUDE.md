@@ -1,0 +1,5 @@
+- JSON property naming uses PascalCase, not camelCase.
+- Apply `[EnableRateLimiting("fixed")]` to new controllers.
+- Reference `ApiEndpoints` constants in integration tests rather than inline URL strings.
+- Use the `ApiError` record for API error responses.
+- Do not merge PRs — that is the user's responsibility.

@@ -7,6 +7,7 @@ using DistributedAuctions.Application.DTOs;
 using DistributedAuctions.Domain.Enums;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 /// <summary>
@@ -22,14 +23,30 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
     private readonly HttpClient _client;
     private readonly JsonSerializerOptions _jsonOptions;
 
-    // Test constants - must match appsettings.json values (now placeholders)
+    // Test API key - must be configured in the test factory
+    private const string TestApiKey = "test-integration-api-key-12345";
     private const string TestPartnerId = "ExternalAuctionPartner1";
-    private const string TestPartnerKey = "CHANGE_ME_SET_VIA_USER_SECRETS";
-    private const string TestApiKey = "CHANGE_ME_SET_VIA_USER_SECRETS";
+    private const string TestPartnerKey = "test-partner-key-12345";
 
     public AuctionIntegrationTests(WebApplicationFactory<Program> factory)
     {
-        _client = factory.CreateClient();
+        _client = factory
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                        [$"Partners:{TestPartnerId}:ApiKey"] = TestPartnerKey,
+                        [$"Partners:{TestPartnerId}:Description"] = "External Auction Platform Partner 1",
+                        [$"Partners:ExternalAuctionPartner2:ApiKey"] = "partner2-test-key-67890",
+                        [$"Partners:ExternalAuctionPartner2:Description"] = "External Auction Platform Partner 2",
+                    }!);
+                });
+            })
+            .CreateClient();
+
         _client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
         _jsonOptions = new JsonSerializerOptions
         {
@@ -372,4 +389,74 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         higherBid.IsCurrentlyHighest.Should().BeTrue();
         higherBid.CurrentHighestBid.Should().Be(7000m);
     }
+
+    #region API Key Authentication Tests
+
+    [Fact]
+    public async Task MissingApiKey_ShouldReturn401()
+    {
+        // Arrange: Create client without API key
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        // Intentionally NOT adding X-Api-Key header
+
+        // Act - use search endpoint which is POST
+        var searchFilter = new SearchFilter();
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Vehicles.Search, searchFilter);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task InvalidApiKey_ShouldReturn401()
+    {
+        // Arrange: Create client with invalid API key
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", "invalid-key-12345");
+
+        // Act - use search endpoint which is POST
+        var searchFilter = new SearchFilter();
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Vehicles.Search, searchFilter);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task ValidApiKey_ShouldAllowAccess()
+    {
+        // Arrange: Use the fixture's pre-configured client with valid key
+        // Act - use search endpoint which is POST
+        var searchFilter = new SearchFilter();
+        HttpResponseMessage response = await _client.PostAsJsonAsync(ApiEndpoints.Vehicles.Search, searchFilter);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    #endregion
 }
