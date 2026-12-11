@@ -3,6 +3,7 @@ namespace DistributedAuctions.IntegrationTests;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using DistributedAuctions.API.DTOs;
 using DistributedAuctions.Application.DTOs;
 using DistributedAuctions.Domain.Enums;
 using FluentAssertions;
@@ -626,21 +627,25 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
 
         // Assert - Should be 400 Bad Request (PARTNER_ID_MISMATCH), not 401
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(_jsonOptions);
+        error!.ErrorCode.Should().Be("PARTNER_ID_MISMATCH");
     }
 
     [Fact]
     public async Task NoPartnersConfigured_ShouldFailClosed_Return401()
     {
-        // Arrange: Client with API key, but NO partners configured in appsettings
+        // Arrange: Client with API key, but explicitly clear Partners configuration
         var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration((context, config) =>
                 {
+                    // Clear existing configuration sources or override Partners section with empty/null values
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["ApiKey"] = TestApiKey,
-                        // Note: No Partners section at all
+                        ["Partners:ExternalAuctionPartner1:ApiKey"] = null,
+                        ["Partners:ExternalAuctionPartner2:ApiKey"] = null,
                     }!);
                 });
             });
