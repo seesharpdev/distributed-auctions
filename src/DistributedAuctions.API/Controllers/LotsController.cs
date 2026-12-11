@@ -1,5 +1,6 @@
 namespace DistributedAuctions.API.Controllers;
 
+using System.Diagnostics;
 using DistributedAuctions.API.Authorization;
 using DistributedAuctions.API.DTOs;
 using DistributedAuctions.API.Extensions;
@@ -52,9 +53,24 @@ public class LotsController : ControllerBase
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> PlaceBid([FromBody] BidRequest request)
     {
+        // Get bidder identity from X-Bidder-Id header (not authentication - just identification)
+        // Anyone with a valid API key can set any X-Bidder-Id value
+        if (!Request.Headers.TryGetValue("X-Bidder-Id", out var bidderIdHeader) ||
+            !Guid.TryParse(bidderIdHeader.FirstOrDefault(), out Guid bidderId))
+        {
+            string traceId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
+            ApiError error = ApiError.BadRequest(
+                "X-Bidder-Id header is required and must be a valid GUID",
+                traceId,
+                HttpContext.Request.Path);
+            error = error with { ErrorCode = "MISSING_BIDDER_ID" };
+
+            return BadRequest(error);
+        }
+
         // BidResult is already a result-like type with Success/Message
-        BidResult result = await _lotService.PlaceBidAsync(request);
-        
+        BidResult result = await _lotService.PlaceBidAsync(request.LotId, bidderId, request.Amount);
+
         if (!result.Success)
             return BadRequest(result);
 

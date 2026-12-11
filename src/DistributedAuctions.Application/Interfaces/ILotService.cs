@@ -16,7 +16,7 @@ public interface ILotService
     /// Places a bid on a lot.
     /// Returns BidResult which already follows the Result pattern semantically.
     /// </summary>
-    Task<BidResult> PlaceBidAsync(BidRequest request);
+    Task<BidResult> PlaceBidAsync(Guid lotId, Guid bidderId, decimal amount);
 
     /// <summary>
     /// Gets the highest bid amount for a lot.

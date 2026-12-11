@@ -48,7 +48,7 @@ public class PartnerController : ControllerBase
     {
         // Get authenticated partner ID from the authorization filter
         string? authenticatedPartnerId = HttpContext.Items["PartnerId"] as string;
-        
+
         // Verify the partner ID in the request matches the authenticated partner
         // This prevents partners from spoofing other partner IDs
         if (!string.Equals(request.PartnerId, authenticatedPartnerId, StringComparison.OrdinalIgnoreCase))
@@ -56,23 +56,22 @@ public class PartnerController : ControllerBase
             _logger.LogWarning(
                 "Partner ID mismatch - Authenticated: {AuthenticatedPartnerId}, Requested: {RequestedPartnerId}",
                 authenticatedPartnerId, request.PartnerId);
-            
+
             string traceId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
             ApiError error = ApiError.BadRequest(
                 "The Partner ID in the request body must match your authenticated Partner ID",
                 traceId,
                 HttpContext.Request.Path);
             error = error with { ErrorCode = "PARTNER_ID_MISMATCH" };
-            
+
             return BadRequest(error);
         }
 
         _logger.LogInformation(
-            "Partner bid received - PartnerId: {PartnerId}, LotId: {LotId}, Amount: {Amount}",
-            authenticatedPartnerId, request.LotId, request.Amount);
+            "Partner bid received - PartnerId: {PartnerId}, LotId: {LotId}, BidderId: {BidderId}, Amount: {Amount}",
+            authenticatedPartnerId, request.LotId, request.BidderId, request.Amount);
 
-        BidRequest bidRequest = new(request.LotId, request.BidderId, request.Amount);
-        BidResult result = await _lotService.PlaceBidAsync(bidRequest);
+        BidResult result = await _lotService.PlaceBidAsync(request.LotId, request.BidderId, request.Amount);
 
         if (!result.Success)
             return BadRequest(result);
