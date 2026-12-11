@@ -634,18 +634,23 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
     [Fact]
     public async Task NoPartnersConfigured_ShouldFailClosed_Return401()
     {
-        // Arrange: Client with API key, but explicitly clear Partners configuration
+        // Arrange: Client with API key.
+        // We need to ensure the "Partners" section has NO children to trigger the fail-closed logic.
+        // WebApplicationFactory merges configuration. Since appsettings.json has partners,
+        // we must specifically nullify or clear them.
         var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration((context, config) =>
                 {
-                    // Clear existing configuration sources or override Partners section with empty/null values
+                    // Remove all existing configuration sources to start with a clean slate
+                    config.Sources.Clear();
+
+                    // Add only the minimum required configuration
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["ApiKey"] = TestApiKey,
-                        ["Partners:ExternalAuctionPartner1:ApiKey"] = null,
-                        ["Partners:ExternalAuctionPartner2:ApiKey"] = null,
+                        // DO NOT add any "Partners" keys here
                     }!);
                 });
             });
@@ -661,6 +666,8 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
 
         // Assert - Fail closed: reject all partner requests when not configured
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var content = await response.Content.ReadAsStringAsync();
+        content.Should().Contain("Partner API is not configured");
     }
 
     [Fact]
