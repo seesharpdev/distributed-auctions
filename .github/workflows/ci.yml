@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Restore dependencies
+      run: dotnet restore DistributedAuctions.sln
+
+    - name: Build
+      run: dotnet build DistributedAuctions.sln --no-restore --configuration Release
+
+    - name: Run Tests
+      run: dotnet test DistributedAuctions.sln --no-build --configuration Release --verbosity normal
