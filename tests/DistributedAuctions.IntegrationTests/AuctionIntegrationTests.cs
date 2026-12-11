@@ -22,10 +22,10 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
     private readonly HttpClient _client;
     private readonly JsonSerializerOptions _jsonOptions;
 
-    // Test constants
+    // Test constants - must match appsettings.json values (now placeholders)
     private const string TestPartnerId = "ExternalAuctionPartner1";
-    private const string TestPartnerKey = "partner1-api-key-secret-12345";
-    private const string TestApiKey = "dev-test-key-12345";
+    private const string TestPartnerKey = "CHANGE_ME_SET_VIA_USER_SECRETS";
+    private const string TestApiKey = "CHANGE_ME_SET_VIA_USER_SECRETS";
 
     public AuctionIntegrationTests(WebApplicationFactory<Program> factory)
     {
