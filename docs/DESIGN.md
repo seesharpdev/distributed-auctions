@@ -7,7 +7,7 @@
 │                              API Layer                                       │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────────────────┐  │
 │  │ AuctionsController│  │ LotsController  │  │ PartnerController           │  │
-│  │ [ApiKeyRequired]  │  │ [ApiKeyRequired]│  │ [AllowAnonymous] ⚠️         │  │
+│  │ [ApiKeyRequired]  │  │ [ApiKeyRequired]│  │ [PartnerApiKeyRequired]     │  │
 │  └────────┬─────────┘  └────────┬────────┘  └─────────────┬───────────────┘  │
 └───────────┼─────────────────────┼─────────────────────────┼──────────────────┘
             │                     │                         │
@@ -360,7 +360,7 @@ public record BidPlacedPayload(
 
 | Issue | Severity | Status |
 |-------|----------|--------|
-| Partner API is `[AllowAnonymous]` | 🔴 Critical | Open |
+| Partner API is `[AllowAnonymous]` | 🔴 Critical | **Done** ([PartnerApiKeyRequired] implemented) |
 | BidderId from request body (impersonation risk) | 🔴 Critical | **Done** (X-Bidder-Id header) |
 | No API key = allow all (dev mode) | 🟠 Medium | **Done** |
 | String comparison for API key (timing attack) | 🟡 Low | **Done** |
@@ -380,7 +380,7 @@ All authenticated endpoints require the `X-Api-Key` header for authentication:
 |------------|----------------|
 | `AuctionsController` | `[ApiKeyRequired]` |
 | `LotsController` | `[ApiKeyRequired]` |
-| `PartnerController` | `[AllowAnonymous]` ⚠️ |
+| `PartnerController` | `[PartnerApiKeyRequired]` |
 
 API keys are validated against the configured `PartnerApiKeys` collection. Invalid or missing keys return `401 Unauthorized` with `ApiError` response.
 
