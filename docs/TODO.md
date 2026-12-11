@@ -1,4 +1,4 @@
-# Distributed Car Auction - Future Considerations
+# Distributed Auctions - Future Considerations
 
 ## Completed Work
 

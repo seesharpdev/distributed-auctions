@@ -1,4 +1,4 @@
-# Distributed Car Auction - Design Write-Up
+# Distributed Auctions - Design Write-Up
 
 ## Architecture Overview
 

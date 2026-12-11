@@ -1,0 +1,22 @@
+namespace DistributedAuctions.Application;
+
+using DistributedAuctions.Application.Interfaces;
+using DistributedAuctions.Application.Services;
+using Microsoft.Extensions.DependencyInjection;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        // Register lock managers as singletons (shared across all service instances)
+        services.AddSingleton<IAuctionLockManager, AuctionLockManager>();
+        services.AddSingleton<ILotLockManager, LotLockManager>();
+
+        // Register application services
+        services.AddScoped<IVehicleService, VehicleService>();
+        services.AddScoped<IAuctionService, AuctionService>();
+        services.AddScoped<ILotService, LotService>();
+
+        return services;
+    }
+}
