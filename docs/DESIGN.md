@@ -362,8 +362,8 @@ public record BidPlacedPayload(
 |-------|----------|--------|
 | Partner API is `[AllowAnonymous]` | 🔴 Critical | Open |
 | BidderId from request body (impersonation risk) | 🔴 Critical | Open |
-| No API key = allow all (dev mode) | 🟠 Medium | Open |
-| String comparison for API key (timing attack) | 🟡 Low | Open |
+| No API key = allow all (dev mode) | 🟠 Medium | **Done** |
+| String comparison for API key (timing attack) | 🟡 Low | **Done** |
 | Static lock dictionaries grow unbounded | 🟡 Low | Open |
 
 See `TODO.md` for full security remediation plan.

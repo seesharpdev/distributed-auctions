@@ -15,13 +15,13 @@ public class ApiKeyAuthorizationFilterTests
         _fixture = fixture;
     }
 
-    #region Development Environment Tests
+    #region Valid Key Tests
 
     [Fact]
-    public void OnAuthorization_InDevelopment_WithValidApiKey_Allows()
+    public void OnAuthorization_WithValidApiKey_Allows()
     {
         // Arrange
-        var filter = _fixture.CreateApiKeyFilter(isDevelopment: true);
+        var filter = _fixture.CreateApiKeyFilter();
         var context = _fixture.CreateAuthContext(ApiTestFixture.TestApiKey);
 
         // Act
@@ -32,10 +32,10 @@ public class ApiKeyAuthorizationFilterTests
     }
 
     [Fact]
-    public void OnAuthorization_InDevelopment_WithInvalidApiKey_Rejects()
+    public void OnAuthorization_WithInvalidApiKey_Rejects()
     {
         // Arrange
-        var filter = _fixture.CreateApiKeyFilter(isDevelopment: true);
+        var filter = _fixture.CreateApiKeyFilter();
         var context = _fixture.CreateAuthContext("wrong-key");
 
         // Act
@@ -46,10 +46,10 @@ public class ApiKeyAuthorizationFilterTests
     }
 
     [Fact]
-    public void OnAuthorization_InDevelopment_WithMissingApiKey_Rejects()
+    public void OnAuthorization_WithMissingApiKey_Rejects()
     {
         // Arrange
-        var filter = _fixture.CreateApiKeyFilter(isDevelopment: true);
+        var filter = _fixture.CreateApiKeyFilter();
         var context = _fixture.CreateAuthContext(apiKey: null);
 
         // Act
@@ -57,86 +57,29 @@ public class ApiKeyAuthorizationFilterTests
 
         // Assert
         context.Result.Should().BeOfType<UnauthorizedObjectResult>();
-    }
-
-    [Fact]
-    public void OnAuthorization_InDevelopment_WithNoConfiguredKey_AllowsAll()
-    {
-        // Arrange - Development mode with explicit opt-out (no key configured)
-        var filter = _fixture.CreateApiKeyFilter(
-            configuredKey: null, 
-            isDevelopment: true,
-            allowAnonymousInDevelopment: true);
-        var context = _fixture.CreateAuthContext(apiKey: null);
-
-        // Act
-        filter.OnAuthorization(context);
-
-        // Assert
-        context.Result.Should().BeNull(); // Allowed in development when explicitly opted out
     }
 
     #endregion
 
-    #region Production Environment Tests
+    #region No Configured Key Tests (Fail Closed)
 
     [Fact]
-    public void OnAuthorization_InProduction_WithValidApiKey_Allows()
+    public void OnAuthorization_WithNoConfiguredKey_FailsClosed()
     {
-        // Arrange
-        var filter = _fixture.CreateApiKeyFilter(isDevelopment: false);
-        var context = _fixture.CreateAuthContext(ApiTestFixture.TestApiKey);
-
-        // Act
-        filter.OnAuthorization(context);
-
-        // Assert
-        context.Result.Should().BeNull(); // Allowed
-    }
-
-    [Fact]
-    public void OnAuthorization_InProduction_WithInvalidApiKey_Rejects()
-    {
-        // Arrange
-        var filter = _fixture.CreateApiKeyFilter(isDevelopment: false);
-        var context = _fixture.CreateAuthContext("wrong-key");
-
-        // Act
-        filter.OnAuthorization(context);
-
-        // Assert
-        context.Result.Should().BeOfType<UnauthorizedObjectResult>();
-    }
-
-    [Fact]
-    public void OnAuthorization_InProduction_WithMissingApiKey_Rejects()
-    {
-        // Arrange
-        var filter = _fixture.CreateApiKeyFilter(isDevelopment: false);
-        var context = _fixture.CreateAuthContext(apiKey: null);
-
-        // Act
-        filter.OnAuthorization(context);
-
-        // Assert
-        context.Result.Should().BeOfType<UnauthorizedObjectResult>();
-    }
-
-    [Fact]
-    public void OnAuthorization_InProduction_WithNoConfiguredKey_FailsClosed()
-    {
-        // Arrange - Production mode without configured key should fail closed
-        var filter = _fixture.CreateApiKeyFilter(
-            configuredKey: null, 
-            isDevelopment: false);
+        // Arrange - No API key configured should fail closed in all environments
+        var filter = _fixture.CreateApiKeyFilter(configuredKey: null);
         var context = _fixture.CreateAuthContext("any-key");
 
         // Act
         filter.OnAuthorization(context);
 
-        // Assert - Should reject (fail closed) with 503 Service Unavailable
-        context.Result.Should().BeOfType<StatusCodeResult>()
-            .Which.StatusCode.Should().Be(503);
+        // Assert - Should reject (fail closed) with 401 Unauthorized
+        context.Result.Should().BeOfType<UnauthorizedObjectResult>()
+            .Which.Value.Should().BeEquivalentTo(new
+            {
+                error = "API key not configured",
+                message = "Set the ApiKey via user-secrets or environment variable"
+            });
     }
 
     #endregion
@@ -147,7 +90,7 @@ public class ApiKeyAuthorizationFilterTests
     public void OnAuthorization_UsesConstantTimeComparison()
     {
         // Arrange
-        var filter = _fixture.CreateApiKeyFilter(isDevelopment: false);
+        var filter = _fixture.CreateApiKeyFilter();
 
         string almostCorrectKey = ApiTestFixture.TestApiKey[..^1] + "X";
         string completelyWrongKey = "completely-wrong-key";
@@ -172,7 +115,7 @@ public class ApiKeyAuthorizationFilterTests
     public void OnAuthorization_WithAllowAnonymousEndpoint_Allows()
     {
         // Arrange
-        var filter = _fixture.CreateApiKeyFilter(isDevelopment: false);
+        var filter = _fixture.CreateApiKeyFilter();
         var context = _fixture.CreateAuthContextWithAllowAnonymous();
 
         // Act

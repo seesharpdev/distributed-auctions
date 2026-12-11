@@ -7,6 +7,7 @@ using DistributedAuctions.Application.DTOs;
 using DistributedAuctions.Domain.Enums;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 /// <summary>
@@ -22,14 +23,30 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
     private readonly HttpClient _client;
     private readonly JsonSerializerOptions _jsonOptions;
 
-    // Test constants - must match appsettings.json values (now placeholders)
+    // Test API key - must be configured in the test factory
+    private const string TestApiKey = "test-integration-api-key-12345";
     private const string TestPartnerId = "ExternalAuctionPartner1";
-    private const string TestPartnerKey = "CHANGE_ME_SET_VIA_USER_SECRETS";
-    private const string TestApiKey = "CHANGE_ME_SET_VIA_USER_SECRETS";
+    private const string TestPartnerKey = "test-partner-key-12345";
 
     public AuctionIntegrationTests(WebApplicationFactory<Program> factory)
     {
-        _client = factory.CreateClient();
+        _client = factory
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                        [$"Partners:{TestPartnerId}:ApiKey"] = TestPartnerKey,
+                        [$"Partners:{TestPartnerId}:Description"] = "External Auction Platform Partner 1",
+                        [$"Partners:ExternalAuctionPartner2:ApiKey"] = "partner2-test-key-67890",
+                        [$"Partners:ExternalAuctionPartner2:Description"] = "External Auction Platform Partner 2",
+                    }!);
+                });
+            })
+            .CreateClient();
+
         _client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
         _jsonOptions = new JsonSerializerOptions
         {

@@ -42,27 +42,18 @@ public class ApiTestFixture : IDisposable
     /// Creates an ApiKeyAuthorizationFilter with specified configuration.
     /// </summary>
     public ApiKeyAuthorizationFilter CreateApiKeyFilter(
-        string? configuredKey = TestApiKey,
-        bool isDevelopment = false,
-        bool allowAnonymousInDevelopment = false)
+        string? configuredKey = TestApiKey)
     {
         Dictionary<string, string?> configValues = new();
-        
+
         if (configuredKey != null)
             configValues["ApiKey"] = configuredKey;
-        
-        if (allowAnonymousInDevelopment)
-            configValues["Security:AllowAnonymousInDevelopment"] = "true";
 
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(configValues!)
             .Build();
 
-        Mock<IWebHostEnvironment> environmentMock = new();
-        environmentMock.Setup(e => e.EnvironmentName)
-            .Returns(isDevelopment ? "Development" : "Production");
-
-        return new ApiKeyAuthorizationFilter(configuration, environmentMock.Object);
+        return new ApiKeyAuthorizationFilter(configuration);
     }
 
     #endregion
