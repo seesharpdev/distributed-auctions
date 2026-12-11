@@ -68,11 +68,13 @@ public class ApiKeyAuthorizationFilter : IAuthorizationFilter
 
     /// <summary>
     /// Constant-time string comparison to prevent timing attacks.
+    /// Uses SHA-256 hashing to normalize lengths before comparison,
+    /// as FixedTimeEquals returns early for unequal lengths.
     /// </summary>
     private static bool ConstantTimeEquals(string a, string b)
     {
-        byte[] aBytes = Encoding.UTF8.GetBytes(a);
-        byte[] bBytes = Encoding.UTF8.GetBytes(b);
-        return CryptographicOperations.FixedTimeEquals(aBytes, bBytes);
+        byte[] aHash = SHA256.HashData(Encoding.UTF8.GetBytes(a));
+        byte[] bHash = SHA256.HashData(Encoding.UTF8.GetBytes(b));
+        return CryptographicOperations.FixedTimeEquals(aHash, bHash);
     }
 }

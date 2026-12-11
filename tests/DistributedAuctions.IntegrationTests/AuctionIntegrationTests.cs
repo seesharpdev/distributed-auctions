@@ -389,4 +389,74 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         higherBid.IsCurrentlyHighest.Should().BeTrue();
         higherBid.CurrentHighestBid.Should().Be(7000m);
     }
+
+    #region API Key Authentication Tests
+
+    [Fact]
+    public async Task MissingApiKey_ShouldReturn401()
+    {
+        // Arrange: Create client without API key
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        // Intentionally NOT adding X-Api-Key header
+
+        // Act - use search endpoint which is POST
+        var searchFilter = new SearchFilter();
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Vehicles.Search, searchFilter);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task InvalidApiKey_ShouldReturn401()
+    {
+        // Arrange: Create client with invalid API key
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", "invalid-key-12345");
+
+        // Act - use search endpoint which is POST
+        var searchFilter = new SearchFilter();
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Vehicles.Search, searchFilter);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task ValidApiKey_ShouldAllowAccess()
+    {
+        // Arrange: Use the fixture's pre-configured client with valid key
+        // Act - use search endpoint which is POST
+        var searchFilter = new SearchFilter();
+        HttpResponseMessage response = await _client.PostAsJsonAsync(ApiEndpoints.Vehicles.Search, searchFilter);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    #endregion
 }
