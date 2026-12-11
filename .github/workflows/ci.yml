@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+  checks: write
+
 jobs:
   build:
 
@@ -26,7 +30,15 @@ jobs:
       run: dotnet build DistributedAuctions.sln --no-restore --configuration Release
 
     - name: Run Tests
-      run: dotnet test DistributedAuctions.sln --no-build --configuration Release --verbosity normal
+      run: dotnet test DistributedAuctions.sln --no-build --configuration Release --logger "trx;LogFileName=test-results.trx"
+
+    - name: Publish test results
+      if: ${{ always() }}
+      uses: dorny/test-reporter@v2
+      with:
+        name: .NET Tests
+        path: '**/TestResults/**/*.trx'
+        reporter: dotnet-trx
 
     - name: Upload coverage reports
       uses: actions/upload-artifact@v4
