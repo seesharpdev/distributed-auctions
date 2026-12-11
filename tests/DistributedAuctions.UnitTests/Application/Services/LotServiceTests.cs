@@ -165,7 +165,7 @@ public class LotServiceTests
         Lot lot = auction.Lots.First();
         Guid bidderId = Guid.NewGuid();
         
-        BidRequest request = new(lot.Id, bidderId, 15000m);
+        BidRequest request = new(lot.Id, 15000m);
 
         _fixture.LotRepositoryMock
             .Setup(r => r.GetByIdAsync(lot.Id))
@@ -180,7 +180,7 @@ public class LotServiceTests
             .ReturnsAsync(1L);
 
         // Act
-        BidResult result = await _sut.PlaceBidAsync(request);
+        BidResult result = await _sut.PlaceBidAsync(lot.Id, bidderId, 15000m);
 
         // Assert
         result.Should().NotBeNull();
@@ -198,14 +198,15 @@ public class LotServiceTests
     {
         // Arrange
         Guid lotId = Guid.NewGuid();
-        BidRequest request = new(lotId, Guid.NewGuid(), 15000m);
+        Guid bidderId = Guid.NewGuid();
+        BidRequest request = new(lotId, 15000m);
 
         _fixture.LotRepositoryMock
             .Setup(r => r.GetByIdAsync(lotId))
             .ReturnsAsync((Lot?)null);
 
         // Act
-        BidResult result = await _sut.PlaceBidAsync(request);
+        BidResult result = await _sut.PlaceBidAsync(lotId, bidderId, 15000m);
 
         // Assert
         result.Success.Should().BeFalse();
@@ -220,7 +221,8 @@ public class LotServiceTests
         Vehicle vehicle = _fixture.Fixture.Create<Vehicle>();
         Lot lot = new(auction.Id, vehicle, 10000m, null);
 
-        BidRequest request = new(lot.Id, Guid.NewGuid(), 15000m);
+        Guid bidderId = Guid.NewGuid();
+        BidRequest request = new(lot.Id, 15000m);
 
         _fixture.LotRepositoryMock
             .Setup(r => r.GetByIdAsync(lot.Id))
@@ -231,7 +233,7 @@ public class LotServiceTests
             .ReturnsAsync(auction); // Auction is in Created state, not Active
 
         // Act
-        BidResult result = await _sut.PlaceBidAsync(request);
+        BidResult result = await _sut.PlaceBidAsync(lot.Id, bidderId, 15000m);
 
         // Assert
         result.Success.Should().BeFalse();
@@ -249,7 +251,7 @@ public class LotServiceTests
         lot.PlaceBid(Guid.NewGuid(), 20000m, 1);
         
         Guid bidderId = Guid.NewGuid();
-        BidRequest request = new(lot.Id, bidderId, 15000m); // Lower than current highest
+        BidRequest request = new(lot.Id, 15000m); // Lower than current highest
 
         _fixture.LotRepositoryMock
             .Setup(r => r.GetByIdAsync(lot.Id))
@@ -264,7 +266,7 @@ public class LotServiceTests
             .ReturnsAsync(2L);
 
         // Act
-        BidResult result = await _sut.PlaceBidAsync(request);
+        BidResult result = await _sut.PlaceBidAsync(lot.Id, bidderId, 15000m);
 
         // Assert
         result.Success.Should().BeTrue(); // Bid accepted (availability)
@@ -279,7 +281,8 @@ public class LotServiceTests
         Lot lot = auction.Lots.First();
         SemaphoreSlim semaphore = new(1, 1);
 
-        BidRequest request = new(lot.Id, Guid.NewGuid(), 15000m);
+        Guid bidderId = Guid.NewGuid();
+        BidRequest request = new(lot.Id, 15000m);
 
         _fixture.LotRepositoryMock
             .Setup(r => r.GetByIdAsync(lot.Id))
@@ -298,7 +301,7 @@ public class LotServiceTests
             .Returns(semaphore);
 
         // Act
-        await _sut.PlaceBidAsync(request);
+        await _sut.PlaceBidAsync(lot.Id, bidderId, 15000m);
 
         // Assert - lock should be released
         semaphore.CurrentCount.Should().Be(1);
@@ -312,7 +315,8 @@ public class LotServiceTests
         Auction auction = _fixture.CreateActiveAuction();
         Lot lot = auction.Lots.First();
 
-        BidRequest request = new(lot.Id, Guid.NewGuid(), 15000m);
+        Guid bidderId = Guid.NewGuid();
+        BidRequest request = new(lot.Id, 15000m);
 
         _fixture.LotRepositoryMock
             .Setup(r => r.GetByIdAsync(lot.Id))
@@ -337,7 +341,7 @@ public class LotServiceTests
             });
 
         // Act
-        BidResult result = await _sut.PlaceBidAsync(request);
+        BidResult result = await _sut.PlaceBidAsync(lot.Id, bidderId, 15000m);
 
         // Assert
         result.Success.Should().BeTrue();
@@ -351,7 +355,8 @@ public class LotServiceTests
         Auction auction = _fixture.CreateActiveAuction();
         Lot lot = auction.Lots.First();
 
-        BidRequest request = new(lot.Id, Guid.NewGuid(), -100m);
+        Guid bidderId = Guid.NewGuid();
+        BidRequest request = new(lot.Id, -100m);
 
         _fixture.LotRepositoryMock
             .Setup(r => r.GetByIdAsync(lot.Id))
@@ -362,7 +367,7 @@ public class LotServiceTests
             .ReturnsAsync(auction);
 
         // Act
-        BidResult result = await _sut.PlaceBidAsync(request);
+        BidResult result = await _sut.PlaceBidAsync(lot.Id, bidderId, -100m);
 
         // Assert
         result.Success.Should().BeFalse();

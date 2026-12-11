@@ -361,12 +361,44 @@ public record BidPlacedPayload(
 | Issue | Severity | Status |
 |-------|----------|--------|
 | Partner API is `[AllowAnonymous]` | 🔴 Critical | Open |
-| BidderId from request body (impersonation risk) | 🔴 Critical | Open |
+| BidderId from request body (impersonation risk) | 🔴 Critical | **Done** (X-Bidder-Id header) |
 | No API key = allow all (dev mode) | 🟠 Medium | **Done** |
 | String comparison for API key (timing attack) | 🟡 Low | **Done** |
 | Static lock dictionaries grow unbounded | 🟡 Low | Open |
 
 See `TODO.md` for full security remediation plan.
+
+---
+
+## Authentication & Identification
+
+### API Key Authentication (`X-Api-Key`)
+
+All authenticated endpoints require the `X-Api-Key` header for authentication:
+
+| Controller | Authentication |
+|------------|----------------|
+| `AuctionsController` | `[ApiKeyRequired]` |
+| `LotsController` | `[ApiKeyRequired]` |
+| `PartnerController` | `[AllowAnonymous]` ⚠️ |
+
+API keys are validated against the configured `PartnerApiKeys` collection. Invalid or missing keys return `401 Unauthorized` with `ApiError` response.
+
+### Bidder Identification (`X-Bidder-Id`)
+
+The `X-Bidder-Id` header is used for **bidder identification only** — it is **not authentication**:
+
+- **Purpose**: Identifies which bidder is placing a bid on a lot
+- **Source**: Header value, not request body (prevents impersonation)
+- **Format**: GUID (e.g., `X-Bidder-Id: 123e4567-e89b-12d3-a456-426614174000`)
+- **Validation**: Must be a valid GUID format; invalid format returns `400 Bad Request`
+- **No verification**: The system does not verify that the bidder exists or is authorized — it simply records the ID with the bid
+
+This design separates:
+- **Authentication** (`X-Api-Key`): Proves the caller is a valid partner
+- **Identification** (`X-Bidder-Id`): Identifies the end-bidder for the bid record
+
+Partners are responsible for authenticating their own end-bidders and providing the correct `X-Bidder-Id`.
 
 ---
 

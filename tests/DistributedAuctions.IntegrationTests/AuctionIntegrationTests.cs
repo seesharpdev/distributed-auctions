@@ -87,8 +87,12 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
 
     private async Task<BidResult> PlaceBidAsync(Guid lotId, Guid bidderId, decimal amount)
     {
-        BidRequest request = new(lotId, bidderId, amount);
-        HttpResponseMessage response = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, request);
+        BidRequest request = new(lotId, amount);
+        using HttpRequestMessage httpRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        httpRequest.Headers.Add("X-Bidder-Id", bidderId.ToString());
+        httpRequest.Content = JsonContent.Create(request);
+
+        HttpResponseMessage response = await _client.SendAsync(httpRequest);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         BidResult? result = await response.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         result.Should().NotBeNull();
@@ -135,18 +139,18 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
 
     private async Task<BidResult> PlacePartnerBidAsync(string partnerId, Guid lotId, Guid bidderId, decimal amount)
     {
-        object partnerBid = new { PartnerId = partnerId, LotId = lotId, BidderId = bidderId, Amount = amount };
-        
+        PartnerBidRequest partnerBid = new(partnerId, lotId, bidderId, amount);
+
         using HttpRequestMessage request = new(HttpMethod.Post, ApiEndpoints.Partners.Bids);
         request.Headers.Add("X-Partner-Id", partnerId);
         request.Headers.Add("X-Partner-Key", TestPartnerKey);
         request.Content = JsonContent.Create(partnerBid);
-        
+
         HttpResponseMessage response = await _client.SendAsync(request);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         BidResult? result = await response.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         result.Should().NotBeNull();
-        
+
         return result!;
     }
 
@@ -257,8 +261,11 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         bid3Result.CurrentHighestBid.Should().Be(19000m);
 
         // Test low bid - HIGH AVAILABILITY: accepted but not currently highest
-        BidRequest lowBid = new(lot1Id, bidder1, 18000m);
-        HttpResponseMessage lowBidResponse = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, lowBid);
+        BidRequest lowBid = new(lot1Id, 18000m);
+        using HttpRequestMessage lowBidRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        lowBidRequest.Headers.Add("X-Bidder-Id", bidder1.ToString());
+        lowBidRequest.Content = JsonContent.Create(lowBid);
+        HttpResponseMessage lowBidResponse = await _client.SendAsync(lowBidRequest);
         lowBidResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         BidResult? lowBidResult = await lowBidResponse.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         lowBidResult.Should().NotBeNull();
@@ -290,8 +297,11 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         (await GetWinnerAsync(lot3Id)).Should().Be(bidder2);
 
         // Verify bids are rejected when the auction is closed
-        BidRequest postCloseBid = new(lot1Id, bidder1, 20000m);
-        HttpResponseMessage postCloseBidResponse = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, postCloseBid);
+        BidRequest postCloseBid = new(lot1Id, 20000m);
+        using HttpRequestMessage postCloseRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        postCloseRequest.Headers.Add("X-Bidder-Id", bidder1.ToString());
+        postCloseRequest.Content = JsonContent.Create(postCloseBid);
+        HttpResponseMessage postCloseBidResponse = await _client.SendAsync(postCloseRequest);
         postCloseBidResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
@@ -362,8 +372,11 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         firstBid.IsCurrentlyHighest.Should().BeTrue();
 
         // Second bid - equal amount (accepted but not highest)
-        BidRequest equalBid = new(lotId, bidderId2, 6000m);
-        HttpResponseMessage equalResponse = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, equalBid);
+        BidRequest equalBid = new(lotId, 6000m);
+        using HttpRequestMessage equalRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        equalRequest.Headers.Add("X-Bidder-Id", bidderId2.ToString());
+        equalRequest.Content = JsonContent.Create(equalBid);
+        HttpResponseMessage equalResponse = await _client.SendAsync(equalRequest);
         equalResponse.StatusCode.Should().Be(HttpStatusCode.OK);  // Accepted for availability
         BidResult? equalResult = await equalResponse.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         equalResult.Should().NotBeNull();
@@ -371,8 +384,11 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         equalResult.IsCurrentlyHighest.Should().BeFalse();  // But not the highest
 
         // Third bid - lower amount (accepted but not highest)
-        BidRequest lowBid = new(lotId, Guid.NewGuid(), 5500m);
-        HttpResponseMessage lowResponse = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, lowBid);
+        BidRequest lowBid = new(lotId, 5500m);
+        using HttpRequestMessage lowRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        lowRequest.Headers.Add("X-Bidder-Id", Guid.NewGuid().ToString());
+        lowRequest.Content = JsonContent.Create(lowBid);
+        HttpResponseMessage lowResponse = await _client.SendAsync(lowRequest);
         lowResponse.StatusCode.Should().Be(HttpStatusCode.OK);  // Accepted for availability
         BidResult? lowResult = await lowResponse.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         lowResult.Should().NotBeNull();
