@@ -22,8 +22,8 @@
 
 ## Security (Critical)
 
-- [ ] **Implement partner authentication** - Partner API (`/api/partners`) is currently `[AllowAnonymous]`. Add API key per partner or OAuth.
-- [ ] **Derive BidderId from auth context** - Currently `BidderId` comes from request body, allowing impersonation. Should derive from authenticated user.
+- [x] **Implement partner authentication** - Partner API (`/api/partners`) is currently `[AllowAnonymous]`. Add API key per partner or OAuth.
+- [x] **Derive BidderId from auth context** - Currently `BidderId` comes from request body, allowing impersonation. Should derive from authenticated user.
 - [x] **Fail closed on missing API key** - If `ApiKey` is not configured, system allows all requests. Should require key in production.
 - [x] **Use constant-time API key comparison** - Replace `==` with `CryptographicOperations.FixedTimeEquals()` to prevent timing attacks.
 - [x] **Move API key to environment variables** - `appsettings.json` should not contain production secrets.
@@ -60,7 +60,7 @@
 
 - [ ] **Add rate limiting integration tests** - Verify 429 responses when limits are exceeded.
 - [x] **Add API key rejection tests** - Verify 401 responses for missing/invalid API keys.
-- [ ] **Add security integration tests** - Test authentication bypass scenarios.
+- [x] **Add security integration tests** - Test authentication bypass scenarios.
 
 ## Documentation
 
