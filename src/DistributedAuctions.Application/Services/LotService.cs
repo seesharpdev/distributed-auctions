@@ -115,16 +115,16 @@ public class LotService : ILotService
     /// Concurrent bids on different lots proceed in parallel.
     /// Handles concurrency conflicts with automatic retry.
     /// </summary>
-    public async Task<BidResult> PlaceBidAsync(BidRequest request)
+    public async Task<BidResult> PlaceBidAsync(Guid lotId, Guid bidderId, decimal amount)
     {
         try
         {
             // Quick validation outside lock using a lightweight UoW
             await using (IUnitOfWork validationUow = _unitOfWorkFactory.Create())
             {
-                Lot? lot = await validationUow.Lots.GetByIdAsync(request.LotId);
+                Lot? lot = await validationUow.Lots.GetByIdAsync(lotId);
                 if (lot == null)
-                    return new BidResult(false, $"Lot with ID {request.LotId} not found");
+                    return new BidResult(false, $"Lot with ID {lotId} not found");
 
                 Auction? auction = await validationUow.Auctions.GetByIdAsync(lot.AuctionId);
                 if (auction == null)
@@ -139,7 +139,7 @@ public class LotService : ILotService
             Guid auctionId = default;
 
             // Acquire per-lot lock for bid placement
-            SemaphoreSlim lotLock = _lotLockManager.GetLock(request.LotId);
+            SemaphoreSlim lotLock = _lotLockManager.GetLock(lotId);
             await lotLock.WaitAsync();
             try
             {
@@ -148,13 +148,13 @@ public class LotService : ILotService
                 {
                     // Create a new Unit of Work for each attempt (fresh transaction)
                     await using IUnitOfWork uow = _unitOfWorkFactory.Create();
-                    
+
                     try
                     {
                         // Re-fetch lot under lock to get latest state
-                        Lot? lot = await uow.Lots.GetByIdAsync(request.LotId);
+                        Lot? lot = await uow.Lots.GetByIdAsync(lotId);
                         if (lot == null)
-                            return new BidResult(false, $"Lot with ID {request.LotId} not found");
+                            return new BidResult(false, $"Lot with ID {lotId} not found");
 
                         // Re-check auction state under lock (could have ended)
                         Auction? auction = await uow.Auctions.GetByIdAsync(lot.AuctionId);
@@ -164,13 +164,13 @@ public class LotService : ILotService
                         auctionId = auction.Id;
 
                         // HIGH-AVAILABILITY: Check if bid would be valid (for user feedback)
-                        bool isCurrentlyValid = lot.WouldBidBeValid(request.Amount);
+                        bool isCurrentlyValid = lot.WouldBidBeValid(amount);
 
                         // Generate sequence from distributed sequence generator
-                        long sequence = await _sequenceGenerator.GetNextSequenceAsync(request.LotId);
+                        long sequence = await _sequenceGenerator.GetNextSequenceAsync(lotId);
 
                         // Accept bid regardless of validity (availability over consistency)
-                        lot.PlaceBid(request.BidderId, request.Amount, sequence);
+                        lot.PlaceBid(bidderId, amount, sequence);
                         await uow.Lots.UpdateAsync(lot);
 
                         // Commit the transaction
@@ -178,9 +178,9 @@ public class LotService : ILotService
 
                         // Get the placed bid (now accurate since we're under lock)
                         Bid? placedBid = lot.Bids.LastOrDefault();
-                        
+
                         // Build result with validity feedback
-                        string message = isCurrentlyValid 
+                        string message = isCurrentlyValid
                             ? "Bid placed successfully - currently the highest bid"
                             : "Bid accepted but not currently the highest bid";
 
@@ -211,8 +211,8 @@ public class LotService : ILotService
             // Send notifications outside the lock to minimize lock hold time
             if (result != null && result.Success)
             {
-                await _notificationService.NotifyBidPlaced(request.LotId, request.BidderId, request.Amount);
-                await _broadcastService.BroadcastBidAsync(auctionId, request.LotId, request.Amount);
+                await _notificationService.NotifyBidPlaced(lotId, bidderId, amount);
+                await _broadcastService.BroadcastBidAsync(auctionId, lotId, amount);
             }
 
             return result ?? new BidResult(false, "Failed to place bid after multiple attempts due to concurrent modifications");

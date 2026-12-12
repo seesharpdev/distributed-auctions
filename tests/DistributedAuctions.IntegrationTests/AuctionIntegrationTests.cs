@@ -3,6 +3,7 @@ namespace DistributedAuctions.IntegrationTests;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using DistributedAuctions.API.DTOs;
 using DistributedAuctions.Application.DTOs;
 using DistributedAuctions.Domain.Enums;
 using FluentAssertions;
@@ -87,8 +88,12 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
 
     private async Task<BidResult> PlaceBidAsync(Guid lotId, Guid bidderId, decimal amount)
     {
-        BidRequest request = new(lotId, bidderId, amount);
-        HttpResponseMessage response = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, request);
+        BidRequest request = new(lotId, amount);
+        using HttpRequestMessage httpRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        httpRequest.Headers.Add("X-Bidder-Id", bidderId.ToString());
+        httpRequest.Content = JsonContent.Create(request);
+
+        HttpResponseMessage response = await _client.SendAsync(httpRequest);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         BidResult? result = await response.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         result.Should().NotBeNull();
@@ -135,18 +140,18 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
 
     private async Task<BidResult> PlacePartnerBidAsync(string partnerId, Guid lotId, Guid bidderId, decimal amount)
     {
-        object partnerBid = new { PartnerId = partnerId, LotId = lotId, BidderId = bidderId, Amount = amount };
-        
+        PartnerBidRequest partnerBid = new(partnerId, lotId, bidderId, amount);
+
         using HttpRequestMessage request = new(HttpMethod.Post, ApiEndpoints.Partners.Bids);
         request.Headers.Add("X-Partner-Id", partnerId);
         request.Headers.Add("X-Partner-Key", TestPartnerKey);
         request.Content = JsonContent.Create(partnerBid);
-        
+
         HttpResponseMessage response = await _client.SendAsync(request);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         BidResult? result = await response.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         result.Should().NotBeNull();
-        
+
         return result!;
     }
 
@@ -257,8 +262,11 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         bid3Result.CurrentHighestBid.Should().Be(19000m);
 
         // Test low bid - HIGH AVAILABILITY: accepted but not currently highest
-        BidRequest lowBid = new(lot1Id, bidder1, 18000m);
-        HttpResponseMessage lowBidResponse = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, lowBid);
+        BidRequest lowBid = new(lot1Id, 18000m);
+        using HttpRequestMessage lowBidRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        lowBidRequest.Headers.Add("X-Bidder-Id", bidder1.ToString());
+        lowBidRequest.Content = JsonContent.Create(lowBid);
+        HttpResponseMessage lowBidResponse = await _client.SendAsync(lowBidRequest);
         lowBidResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         BidResult? lowBidResult = await lowBidResponse.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         lowBidResult.Should().NotBeNull();
@@ -290,8 +298,11 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         (await GetWinnerAsync(lot3Id)).Should().Be(bidder2);
 
         // Verify bids are rejected when the auction is closed
-        BidRequest postCloseBid = new(lot1Id, bidder1, 20000m);
-        HttpResponseMessage postCloseBidResponse = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, postCloseBid);
+        BidRequest postCloseBid = new(lot1Id, 20000m);
+        using HttpRequestMessage postCloseRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        postCloseRequest.Headers.Add("X-Bidder-Id", bidder1.ToString());
+        postCloseRequest.Content = JsonContent.Create(postCloseBid);
+        HttpResponseMessage postCloseBidResponse = await _client.SendAsync(postCloseRequest);
         postCloseBidResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
@@ -362,8 +373,11 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         firstBid.IsCurrentlyHighest.Should().BeTrue();
 
         // Second bid - equal amount (accepted but not highest)
-        BidRequest equalBid = new(lotId, bidderId2, 6000m);
-        HttpResponseMessage equalResponse = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, equalBid);
+        BidRequest equalBid = new(lotId, 6000m);
+        using HttpRequestMessage equalRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        equalRequest.Headers.Add("X-Bidder-Id", bidderId2.ToString());
+        equalRequest.Content = JsonContent.Create(equalBid);
+        HttpResponseMessage equalResponse = await _client.SendAsync(equalRequest);
         equalResponse.StatusCode.Should().Be(HttpStatusCode.OK);  // Accepted for availability
         BidResult? equalResult = await equalResponse.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         equalResult.Should().NotBeNull();
@@ -371,8 +385,11 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         equalResult.IsCurrentlyHighest.Should().BeFalse();  // But not the highest
 
         // Third bid - lower amount (accepted but not highest)
-        BidRequest lowBid = new(lotId, Guid.NewGuid(), 5500m);
-        HttpResponseMessage lowResponse = await _client.PostAsJsonAsync(ApiEndpoints.Lots.Bids, lowBid);
+        BidRequest lowBid = new(lotId, 5500m);
+        using HttpRequestMessage lowRequest = new(HttpMethod.Post, ApiEndpoints.Lots.Bids);
+        lowRequest.Headers.Add("X-Bidder-Id", Guid.NewGuid().ToString());
+        lowRequest.Content = JsonContent.Create(lowBid);
+        HttpResponseMessage lowResponse = await _client.SendAsync(lowRequest);
         lowResponse.StatusCode.Should().Be(HttpStatusCode.OK);  // Accepted for availability
         BidResult? lowResult = await lowResponse.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
         lowResult.Should().NotBeNull();
@@ -389,4 +406,371 @@ public class AuctionIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         higherBid.IsCurrentlyHighest.Should().BeTrue();
         higherBid.CurrentHighestBid.Should().Be(7000m);
     }
+
+    #region API Key Authentication Tests
+
+    [Fact]
+    public async Task MissingApiKey_ShouldReturn401()
+    {
+        // Arrange: Create client without API key
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        // Intentionally NOT adding X-Api-Key header
+
+        // Act - use search endpoint which is POST
+        var searchFilter = new SearchFilter();
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Vehicles.Search, searchFilter);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task InvalidApiKey_ShouldReturn401()
+    {
+        // Arrange: Create client with invalid API key
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", "invalid-key-12345");
+
+        // Act - use search endpoint which is POST
+        var searchFilter = new SearchFilter();
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Vehicles.Search, searchFilter);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task ValidApiKey_ShouldAllowAccess()
+    {
+        // Arrange: Use the fixture's pre-configured client with valid key
+        // Act - use search endpoint which is POST
+        var searchFilter = new SearchFilter();
+        HttpResponseMessage response = await _client.PostAsJsonAsync(ApiEndpoints.Vehicles.Search, searchFilter);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    #endregion
+
+    #region Partner Authentication Security Tests
+
+    [Fact]
+    public async Task MissingPartnerIdHeader_ShouldReturn401()
+    {
+        // Arrange: Client with API key but no partner headers
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                        [$"Partners:{TestPartnerId}:ApiKey"] = TestPartnerKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
+        // Intentionally NOT adding X-Partner-Id or X-Partner-Key headers
+
+        // Act
+        var partnerBid = new PartnerBidRequest(TestPartnerId, Guid.NewGuid(), Guid.NewGuid(), 1000m);
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Partners.Bids, partnerBid);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task MissingPartnerKeyHeader_ShouldReturn401()
+    {
+        // Arrange: Client with API key and Partner-Id but no Partner-Key
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                        [$"Partners:{TestPartnerId}:ApiKey"] = TestPartnerKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
+        client.DefaultRequestHeaders.Add("X-Partner-Id", TestPartnerId);
+        // Intentionally NOT adding X-Partner-Key header
+
+        // Act
+        var partnerBid = new PartnerBidRequest(TestPartnerId, Guid.NewGuid(), Guid.NewGuid(), 1000m);
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Partners.Bids, partnerBid);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task InvalidPartnerKey_ShouldReturn401()
+    {
+        // Arrange: Client with valid Partner-Id but wrong Partner-Key
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                        [$"Partners:{TestPartnerId}:ApiKey"] = TestPartnerKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
+        client.DefaultRequestHeaders.Add("X-Partner-Id", TestPartnerId);
+        client.DefaultRequestHeaders.Add("X-Partner-Key", "wrong-key-12345");
+
+        // Act
+        var partnerBid = new PartnerBidRequest(TestPartnerId, Guid.NewGuid(), Guid.NewGuid(), 1000m);
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Partners.Bids, partnerBid);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task UnknownPartnerId_ShouldReturn401()
+    {
+        // Arrange: Client with unknown Partner-Id
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                        [$"Partners:{TestPartnerId}:ApiKey"] = TestPartnerKey,
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
+        client.DefaultRequestHeaders.Add("X-Partner-Id", "UnknownPartner");
+        client.DefaultRequestHeaders.Add("X-Partner-Key", TestPartnerKey);
+
+        // Act
+        var partnerBid = new PartnerBidRequest("UnknownPartner", Guid.NewGuid(), Guid.NewGuid(), 1000m);
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Partners.Bids, partnerBid);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task PartnerIdMismatch_ShouldReturn400()
+    {
+        // Arrange: Client authenticated as TestPartnerId but request body has different PartnerId
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                        [$"Partners:{TestPartnerId}:ApiKey"] = TestPartnerKey,
+                        [$"Partners:ExternalAuctionPartner2:ApiKey"] = "partner2-test-key-67890",
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
+        client.DefaultRequestHeaders.Add("X-Partner-Id", TestPartnerId);
+        client.DefaultRequestHeaders.Add("X-Partner-Key", TestPartnerKey);
+
+        // Act - Request body has Partner2's ID but authenticated as Partner1
+        var partnerBid = new PartnerBidRequest("ExternalAuctionPartner2", Guid.NewGuid(), Guid.NewGuid(), 1000m);
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Partners.Bids, partnerBid);
+
+        // Assert - Should be 400 Bad Request (PARTNER_ID_MISMATCH), not 401
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(_jsonOptions);
+        error!.ErrorCode.Should().Be("PARTNER_ID_MISMATCH");
+    }
+
+    [Fact]
+    public async Task NoPartnersConfigured_ShouldFailClosed_Return401()
+    {
+        // Arrange: Client with API key.
+        // We need to ensure the "Partners" section has NO children to trigger the fail-closed logic.
+        // WebApplicationFactory merges configuration. Since appsettings.json has partners,
+        // we must specifically nullify or clear them.
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    // Remove all existing configuration sources to start with a clean slate
+                    config.Sources.Clear();
+
+                    // Add only the minimum required configuration
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                        // DO NOT add any "Partners" keys here
+                    }!);
+                });
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
+        client.DefaultRequestHeaders.Add("X-Partner-Id", TestPartnerId);
+        client.DefaultRequestHeaders.Add("X-Partner-Key", TestPartnerKey);
+
+        // Act
+        var partnerBid = new PartnerBidRequest(TestPartnerId, Guid.NewGuid(), Guid.NewGuid(), 1000m);
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Partners.Bids, partnerBid);
+
+        // Assert - Fail closed: reject all partner requests when not configured
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var content = await response.Content.ReadAsStringAsync();
+        content.Should().Contain("Partner API is not configured");
+    }
+
+    [Fact]
+    public async Task ValidPartnerAuth_ShouldAllowAccess()
+    {
+        // Arrange: Use the fixture's pre-configured client with valid partner credentials
+        // Already configured in constructor with TestPartnerId and TestPartnerKey
+        // Set up a lot first
+        var vehicleId = await CreateVehicleAsync(CreateBmw330eRequest());
+        var auctionId = await CreateAuctionAsync("Partner Auth Test", "Testing partner auth");
+        var lotId = await CreateLotAsync(auctionId, vehicleId, 5000m);
+        await StartAuctionAsync(auctionId);
+
+        // Act
+        var partnerBid = new PartnerBidRequest(TestPartnerId, lotId, Guid.NewGuid(), 6000m);
+        using var request = new HttpRequestMessage(HttpMethod.Post, ApiEndpoints.Partners.Bids);
+        request.Headers.Add("X-Partner-Id", TestPartnerId);
+        request.Headers.Add("X-Partner-Key", TestPartnerKey);
+        request.Content = JsonContent.Create(partnerBid);
+
+        HttpResponseMessage response = await _client.SendAsync(request);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
+        result!.Success.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task PartnerAuth_DoesNotRequireApiKey_OnlyPartnerHeaders()
+    {
+        // Arrange: Create a dedicated factory for this test
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ApiKey"] = TestApiKey,
+                        [$"Partners:{TestPartnerId}:ApiKey"] = TestPartnerKey,
+                    }!);
+                });
+            });
+
+        // Create a client with API key for setup
+        using var setupClient = factory.CreateClient();
+        setupClient.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
+
+        // Helper to create vehicle using setup client
+        async Task<Guid> CreateVehicleAsyncLocal(CreateVehicleRequest request)
+        {
+            HttpResponseMessage resp = await setupClient.PostAsJsonAsync(ApiEndpoints.Vehicles.Base, request);
+            resp.StatusCode.Should().Be(HttpStatusCode.Created);
+            JsonElement json = await resp.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions);
+            return json.GetProperty("Id").GetGuid();
+        }
+
+        async Task<Guid> CreateAuctionAsyncLocal(string title, string description)
+        {
+            CreateAuctionRequest req = new(title, description);
+            HttpResponseMessage resp = await setupClient.PostAsJsonAsync(ApiEndpoints.Auctions.Base, req);
+            resp.StatusCode.Should().Be(HttpStatusCode.Created);
+            JsonElement json = await resp.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions);
+            return json.GetProperty("Id").GetGuid();
+        }
+
+        async Task<Guid> CreateLotAsyncLocal(Guid auctionId, Guid vehicleId, decimal startingBid, decimal? reservePrice = null)
+        {
+            CreateLotRequest req = new(auctionId, vehicleId, startingBid, reservePrice);
+            HttpResponseMessage resp = await setupClient.PostAsJsonAsync(ApiEndpoints.Lots.Base, req);
+            resp.StatusCode.Should().Be(HttpStatusCode.Created);
+            JsonElement json = await resp.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions);
+            return json.GetProperty("Id").GetGuid();
+        }
+
+        async Task StartAuctionAsyncLocal(Guid auctionId)
+        {
+            HttpResponseMessage resp = await setupClient.PostAsync(ApiEndpoints.Auctions.Start(auctionId), null);
+            resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        // Create test data using the setup client (which has X-Api-Key)
+        var vehicleId = await CreateVehicleAsyncLocal(CreateBmw330eRequest());
+        var auctionId = await CreateAuctionAsyncLocal("Partner Auth Test 2", "Testing partner auth without API key");
+        var lotId = await CreateLotAsyncLocal(auctionId, vehicleId, 5000m);
+        await StartAuctionAsyncLocal(auctionId);
+
+        // Now create a separate client with ONLY partner headers (no X-Api-Key)
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Partner-Id", TestPartnerId);
+        client.DefaultRequestHeaders.Add("X-Partner-Key", TestPartnerKey);
+        // NO X-Api-Key header - PartnerController only uses [PartnerApiKeyRequired]
+
+        // Act - Should succeed with just partner auth (no X-Api-Key needed)
+        var partnerBid = new PartnerBidRequest(TestPartnerId, lotId, Guid.NewGuid(), 6000m);
+        HttpResponseMessage response = await client.PostAsJsonAsync(ApiEndpoints.Partners.Bids, partnerBid);
+
+        // Assert - Should succeed because PartnerController has [PartnerApiKeyRequired] not [ApiKeyRequired]
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<BidResult>(_jsonOptions);
+        result!.Success.Should().BeTrue();
+    }
+
+    #endregion
 }

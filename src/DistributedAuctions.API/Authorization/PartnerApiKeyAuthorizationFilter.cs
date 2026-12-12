@@ -101,11 +101,12 @@ public class PartnerApiKeyAuthorizationFilter : IAuthorizationFilter
 
     /// <summary>
     /// Constant-time string comparison to prevent timing attacks.
+    /// Uses SHA-256 hashing before FixedTimeEquals to prevent early return on length mismatch.
     /// </summary>
     private static bool ConstantTimeEquals(string a, string b)
     {
-        byte[] aBytes = Encoding.UTF8.GetBytes(a);
-        byte[] bBytes = Encoding.UTF8.GetBytes(b);
-        return CryptographicOperations.FixedTimeEquals(aBytes, bBytes);
+        byte[] aHash = SHA256.HashData(Encoding.UTF8.GetBytes(a));
+        byte[] bHash = SHA256.HashData(Encoding.UTF8.GetBytes(b));
+        return CryptographicOperations.FixedTimeEquals(aHash, bHash);
     }
 }
